@@ -3,17 +3,28 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { disconnectAllBle, pairBleDevice } from "@/lib/ble/client";
+import {
+  BLUEFY_APP_STORE_URL,
+  detectBleSupport,
+  type BleSupport,
+} from "@/lib/ble/support";
 import { PROVIDERS, type ProviderId } from "@/lib/providers/types";
 import {
   STORAGE_EVENT,
   connectedProviders,
   enableDemoMode,
   getApiKey,
+  getBleDevices,
   hasAnyConnection,
   setApiKey,
+  upsertBleDevice,
 } from "@/lib/storage";
 
-async function verifyProvider(id: ProviderId, credential: string) {
+async function verifyProvider(
+  id: Exclude<ProviderId, "ble">,
+  credential: string,
+) {
   if (id === "govee") {
     const res = await fetch("/api/govee/devices", {
       headers: { "x-govee-api-key": credential },
@@ -50,6 +61,15 @@ function getSessionSnapshot() {
   return hasAnyConnection();
 }
 
+function getBleSupportSnapshot(): BleSupport {
+  return detectBleSupport();
+}
+
+function subscribeBleSupport(onStoreChange: () => void) {
+  window.addEventListener("online", onStoreChange);
+  return () => window.removeEventListener("online", onStoreChange);
+}
+
 export default function ConnectPage() {
   const router = useRouter();
   const [provider, setProvider] = useState<ProviderId>("govee");
@@ -71,9 +91,23 @@ export default function ConnectPage() {
     getProvidersSnapshot,
     () => "",
   );
+  const bleSupport = useSyncExternalStore(
+    subscribeBleSupport,
+    getBleSupportSnapshot,
+    (): BleSupport => ({
+      status: "unsupported",
+      label: "Checking Bluetooth…",
+      detail: "Bluetooth support is checked in the browser.",
+    }),
+  );
   const linked = useMemo(
     () => (providersCsv ? (providersCsv.split(",") as ProviderId[]) : []),
     [providersCsv],
+  );
+  const bleCount = useSyncExternalStore(
+    subscribeStorage,
+    () => getBleDevices().length,
+    () => 0,
   );
 
   useEffect(() => {
@@ -83,10 +117,36 @@ export default function ConnectPage() {
   }, [hasSession, adding, router]);
 
   const active = PROVIDERS.find((p) => p.id === provider) ?? PROVIDERS[0];
+  const isBle = active.auth === "bluetooth";
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+
+    if (isBle) {
+      if (bleSupport.status !== "ready") {
+        setError(bleSupport.detail);
+        return;
+      }
+      setLoading(true);
+      try {
+        const record = await pairBleDevice();
+        upsertBleDevice(record);
+        router.push("/dashboard");
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : "Bluetooth pairing failed";
+        if (/cancel/i.test(message)) {
+          setError("Pairing cancelled.");
+        } else {
+          setError(message);
+        }
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     const trimmed = key.trim();
     if (trimmed.length < 8) {
       setError(`Enter a valid ${active.credentialLabel.toLowerCase()}.`);
@@ -95,8 +155,8 @@ export default function ConnectPage() {
 
     setLoading(true);
     try {
-      await verifyProvider(provider, trimmed);
-      setApiKey(provider, trimmed);
+      await verifyProvider(provider as Exclude<ProviderId, "ble">, trimmed);
+      setApiKey(provider as Exclude<ProviderId, "ble">, trimmed);
       router.push("/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Connection failed");
@@ -106,6 +166,7 @@ export default function ConnectPage() {
   }
 
   function onDemo() {
+    disconnectAllBle();
     enableDemoMode();
     router.push("/dashboard");
   }
@@ -136,18 +197,22 @@ export default function ConnectPage() {
           {adding ? "Add provider" : "Connect lights"}
         </h1>
         <p className="mt-3 text-[var(--fg-muted)]">
-          Link a cloud API. Credentials stay in this browser and are only sent
-          with your control requests.
+          Link a cloud API or pair nearby lights over Bluetooth. Credentials and
+          BLE pairings stay in this browser.
         </p>
 
         <div
           role="tablist"
           aria-label="Light provider"
-          className="mt-10 grid grid-cols-2 gap-2 rounded-2xl border border-white/10 bg-black/30 p-1"
+          className="mt-10 grid grid-cols-3 gap-2 rounded-2xl border border-white/10 bg-black/30 p-1"
         >
           {PROVIDERS.map((item) => {
             const selected = provider === item.id;
-            const already = linked.includes(item.id) || Boolean(getApiKey(item.id));
+            const already =
+              linked.includes(item.id) ||
+              (item.id === "ble"
+                ? bleCount > 0
+                : Boolean(getApiKey(item.id)));
             return (
               <button
                 key={item.id}
@@ -159,7 +224,7 @@ export default function ConnectPage() {
                   setKey("");
                   setError(null);
                 }}
-                className={`rounded-xl px-3 py-3 text-left transition ${
+                className={`rounded-xl px-2 py-3 text-left transition sm:px-3 ${
                   selected
                     ? "bg-white text-black"
                     : "text-[var(--fg-muted)] hover:text-white"
@@ -171,7 +236,11 @@ export default function ConnectPage() {
                     selected ? "text-black/60" : "text-[var(--fg-dim)]"
                   }`}
                 >
-                  {already ? "Already linked" : item.shortName}
+                  {already
+                    ? item.id === "ble"
+                      ? `${bleCount} paired`
+                      : "Already linked"
+                    : item.shortName}
                 </span>
               </button>
             );
@@ -182,21 +251,47 @@ export default function ConnectPage() {
           {active.description}
         </p>
 
+        {isBle ? (
+          <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-4">
+            <div className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--fg-dim)]">
+              Browser check
+            </div>
+            <p className="mt-2 text-sm font-medium text-white">
+              {bleSupport.label}
+            </p>
+            <p className="mt-1 text-sm leading-relaxed text-[var(--fg-muted)]">
+              {bleSupport.detail}
+            </p>
+            {bleSupport.status === "needs-bluefy" ? (
+              <a
+                href={BLUEFY_APP_STORE_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-4 inline-flex h-11 items-center justify-center rounded-full border border-white/20 px-5 text-sm font-medium text-white transition hover:border-white/40"
+              >
+                Get Bluefy
+              </a>
+            ) : null}
+          </div>
+        ) : null}
+
         <form onSubmit={onSubmit} className="mt-8 space-y-5">
-          <label className="block">
-            <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-[var(--fg-dim)]">
-              {active.credentialLabel}
-            </span>
-            <input
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              value={key}
-              onChange={(e) => setKey(e.target.value)}
-              placeholder={active.credentialHint}
-              className="h-14 w-full rounded-2xl border border-white/15 bg-white/[0.04] px-4 text-white outline-none transition placeholder:text-white/25 focus:border-white/40 focus:bg-white/[0.06]"
-            />
-          </label>
+          {!isBle ? (
+            <label className="block">
+              <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-[var(--fg-dim)]">
+                {active.credentialLabel}
+              </span>
+              <input
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+                placeholder={active.credentialHint}
+                className="h-14 w-full rounded-2xl border border-white/15 bg-white/[0.04] px-4 text-white outline-none transition placeholder:text-white/25 focus:border-white/40 focus:bg-white/[0.06]"
+              />
+            </label>
+          ) : null}
 
           {error ? (
             <p className="text-sm text-white/80" role="alert">
@@ -206,10 +301,20 @@ export default function ConnectPage() {
 
           <button
             type="submit"
-            disabled={loading}
-            className="flex h-14 w-full items-center justify-center rounded-full bg-white text-base font-semibold text-black transition hover:bg-zinc-200 disabled:cursor-wait disabled:opacity-70"
+            disabled={
+              loading || (isBle && bleSupport.status !== "ready")
+            }
+            className="flex h-14 w-full items-center justify-center rounded-full bg-white text-base font-semibold text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-70"
           >
-            {loading ? "Verifying…" : `Continue with ${active.name}`}
+            {loading
+              ? isBle
+                ? "Pairing…"
+                : "Verifying…"
+              : isBle
+                ? bleCount > 0
+                  ? "Pair another light"
+                  : "Pair nearby light"
+                : `Continue with ${active.name}`}
           </button>
         </form>
 

@@ -26,9 +26,14 @@ import {
 import { getPreset } from "@/lib/presets";
 import { PROVIDERS, type ProviderId } from "@/lib/providers/types";
 import {
+  disconnectAllBle,
+  listConnectedBleViews,
+  subscribeBle,
+} from "@/lib/ble/client";
+import {
   clearSession,
   connectedProviders,
-  getApiKey,
+  getBleDevices,
   getSchedules,
   hasAnyConnection,
   isDemoMode,
@@ -188,6 +193,21 @@ export default function DashboardPage() {
     };
   }, [hasSession, router, refresh]);
 
+  useEffect(() => {
+    return subscribeBle(() => {
+      const records = getBleDevices();
+      if (records.length === 0) return;
+      const bleViews = listConnectedBleViews(records);
+      setDevices((prev) =>
+        prev.map((d) => {
+          if (d.provider !== "ble") return d;
+          const next = bleViews.find((b) => b.device === d.device);
+          return next ? { ...d, state: next.state } : d;
+        }),
+      );
+    });
+  }, []);
+
   useScheduleRunner(devices, onScheduleRan);
 
   function updateSchedules(next: Schedule[]) {
@@ -344,6 +364,7 @@ export default function DashboardPage() {
   }
 
   function signOut() {
+    disconnectAllBle();
     clearSession();
     router.push("/");
   }
@@ -367,7 +388,7 @@ export default function DashboardPage() {
   const filterOptions: Array<{ id: Filter; label: string }> = [
     { id: "all", label: "All" },
     ...PROVIDERS.filter(
-      (p) => demo || linkedProviders.includes(p.id) || getApiKey(p.id),
+      (p) => demo || linkedProviders.includes(p.id),
     ).map((p) => ({ id: p.id as Filter, label: p.shortName })),
     { id: "groups", label: "Groups" },
   ];

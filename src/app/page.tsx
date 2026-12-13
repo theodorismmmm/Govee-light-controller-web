@@ -3,8 +3,8 @@ import Link from "next/link";
 const steps = [
   {
     num: "01",
-    title: "Connect a light API",
-    body: "Add a Govee API key or LIFX access token. OpenLights stores credentials only in your browser.",
+    title: "Connect your lights",
+    body: "Add a Govee or LIFX cloud key, or pair nearby Govee lights over Bluetooth (Bluefy on iPhone).",
   },
   {
     num: "02",
@@ -68,8 +68,9 @@ export default function Home() {
             OpenLights
           </h1>
           <p className="animate-rise-delay-2 mt-6 max-w-xl text-lg leading-relaxed text-[var(--fg-muted)] md:text-xl">
-            A professional browser dashboard for Govee and LIFX. Color,
-            brightness, presets, and schedules — powered by your own API keys.
+            A professional browser dashboard for Govee and LIFX — plus direct
+            BLE pairing in Chrome and Bluefy. Color, brightness, presets, and
+            schedules.
           </p>
           <div className="animate-rise-delay-3 mt-10 flex flex-wrap items-center gap-4">
             <Link
@@ -97,8 +98,8 @@ export default function Home() {
                 How OpenLights works
               </h2>
               <p className="mt-4 text-[var(--fg-muted)]">
-                Built on official cloud APIs — no account lock-in, no cloud of
-                ours holding your keys.
+                Cloud APIs when you want them, Bluetooth when you&apos;re next
+                to the light — no account lock-in, and keys stay in your browser.
               </p>
             </div>
 
@@ -125,8 +126,8 @@ export default function Home() {
                   body: "API keys stay in browser storage on this device.",
                 },
                 {
-                  title: "Govee + LIFX",
-                  body: "One dashboard for both providers, with live power, RGB, Kelvin, and brightness.",
+                  title: "Cloud + Bluetooth",
+                  body: "Govee, LIFX, and BLE in one dashboard — power, RGB, Kelvin, and brightness.",
                 },
                 {
                   title: "Schedules",
@@ -157,8 +158,9 @@ export default function Home() {
       </main>
 
       <footer className="relative z-10 border-t border-white/10 px-6 py-8 text-center text-xs text-[var(--fg-dim)]">
-        OpenLights uses the Govee Open API and LIFX Cloud API. Govee and LIFX
-        are trademarks of their respective owners.
+        OpenLights uses the Govee Open API, LIFX Cloud API, and Web Bluetooth
+        (Bluefy on iOS). Govee and LIFX are trademarks of their respective
+        owners.
       </footer>
     </div>
   );

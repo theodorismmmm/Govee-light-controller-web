@@ -1,3 +1,11 @@
+import {
+  bleSetBrightness,
+  bleSetColor,
+  bleSetColorTemperature,
+  bleSetPower,
+  listConnectedBleViews,
+  reconnectRemembered,
+} from "./ble/client";
 import type { DeviceState, DeviceView, GoveeDevice } from "./types";
 import { deviceKey } from "./types";
 import { parseStateFromCapabilities } from "./govee-parse";
@@ -12,6 +20,7 @@ import type { ProviderId } from "./providers/types";
 import {
   connectedProviders,
   getApiKey,
+  getBleDevices,
   isDemoMode,
 } from "./storage";
 
@@ -112,6 +121,15 @@ async function fetchLifxDevices(): Promise<DeviceView[]> {
   );
 }
 
+async function fetchBleDevices(): Promise<DeviceView[]> {
+  const records = getBleDevices();
+  if (records.length === 0) return [];
+  await reconnectRemembered(records);
+  return listConnectedBleViews(records).map((d) =>
+    annotateDevice({ ...d, provider: "ble", kind: "device" }),
+  );
+}
+
 export async function fetchDevices(): Promise<DeviceView[]> {
   if (isDemoMode()) {
     return withSyntheticGroups(structuredClone(MOCK_DEVICES));
@@ -126,6 +144,7 @@ export async function fetchDevices(): Promise<DeviceView[]> {
     providers.map(async (id) => {
       if (id === "govee") return fetchGoveeDevices();
       if (id === "lifx") return fetchLifxDevices();
+      if (id === "ble") return fetchBleDevices();
       return [] as DeviceView[];
     }),
   );
@@ -176,6 +195,13 @@ export async function fetchDeviceState(
     return found.state;
   }
 
+  if (provider === "ble") {
+    const list = await fetchBleDevices();
+    const found = list.find((d) => d.device === device);
+    if (!found) throw new Error("BLE device not found");
+    return found.state;
+  }
+
   return fetchGoveeState(sku, device);
 }
 
@@ -212,6 +238,10 @@ export async function setPower(
   provider: ProviderId = "govee",
 ): Promise<void> {
   if (isDemoMode()) return;
+  if (provider === "ble") {
+    await bleSetPower(device, on);
+    return;
+  }
   if (provider === "lifx") {
     await controlLifx(device, "power", on);
     return;
@@ -231,6 +261,10 @@ export async function setBrightness(
 ): Promise<void> {
   if (isDemoMode()) return;
   const brightness = Math.max(1, Math.min(100, Math.round(value)));
+  if (provider === "ble") {
+    await bleSetBrightness(device, brightness);
+    return;
+  }
   if (provider === "lifx") {
     await controlLifx(device, "brightness", brightness);
     return;
@@ -249,6 +283,10 @@ export async function setColor(
   provider: ProviderId = "govee",
 ): Promise<void> {
   if (isDemoMode()) return;
+  if (provider === "ble") {
+    await bleSetColor(device, color);
+    return;
+  }
   if (provider === "lifx") {
     await controlLifx(device, "color", color);
     return;
@@ -267,6 +305,10 @@ export async function setColorTemperature(
   provider: ProviderId = "govee",
 ): Promise<void> {
   if (isDemoMode()) return;
+  if (provider === "ble") {
+    await bleSetColorTemperature(device, kelvin);
+    return;
+  }
   if (provider === "lifx") {
     await controlLifx(device, "colorTem", Math.round(kelvin));
     return;

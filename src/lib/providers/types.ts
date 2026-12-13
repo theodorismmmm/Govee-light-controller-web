@@ -1,4 +1,4 @@
-export type ProviderId = "govee" | "lifx";
+export type ProviderId = "govee" | "lifx" | "ble";
 
 export type ProviderInfo = {
   id: ProviderId;
@@ -8,6 +8,8 @@ export type ProviderInfo = {
   credentialLabel: string;
   credentialHint: string;
   docsHint: string;
+  /** Cloud API key vs local Web Bluetooth pairing. */
+  auth: "credential" | "bluetooth";
 };
 
 export const PROVIDERS: ProviderInfo[] = [
@@ -19,6 +21,7 @@ export const PROVIDERS: ProviderInfo[] = [
     credentialLabel: "Govee API key",
     credentialHint: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
     docsHint: "Create a key in the Govee developer portal.",
+    auth: "credential",
   },
   {
     id: "lifx",
@@ -28,6 +31,19 @@ export const PROVIDERS: ProviderInfo[] = [
     credentialLabel: "LIFX access token",
     credentialHint: "Personal access token from cloud.lifx.com",
     docsHint: "Generate a token under LIFX Cloud → Account → Personal access tokens.",
+    auth: "credential",
+  },
+  {
+    id: "ble",
+    name: "Bluetooth",
+    shortName: "BLE",
+    description:
+      "Pair nearby Govee lights over Web Bluetooth. On iPhone and iPad, open OpenLights in the Bluefy browser.",
+    credentialLabel: "Bluetooth",
+    credentialHint: "",
+    docsHint:
+      "Works in Chrome/Edge/Opera and in Bluefy on iOS. HTTPS is required. No cloud API key.",
+    auth: "bluetooth",
   },
 ];
 
