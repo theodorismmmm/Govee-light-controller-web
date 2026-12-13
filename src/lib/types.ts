@@ -16,7 +16,7 @@ export type GoveeDevice = {
   deviceName: string;
   type?: string;
   capabilities?: GoveeCapability[];
-  provider?: "govee" | "lifx";
+  provider?: "govee" | "lifx" | "ble";
 };
 
 export type DeviceState = {
@@ -38,7 +38,7 @@ export type DeviceView = GoveeDevice & {
   kind?: DeviceKind;
   memberKeys?: string[];
   memberCount?: number;
-  provider: "govee" | "lifx";
+  provider: "govee" | "lifx" | "ble";
 };
 
 export type Preset = {

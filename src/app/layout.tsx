@@ -17,7 +17,7 @@ const manrope = Manrope({
 export const metadata: Metadata = {
   title: "OpenLights",
   description:
-    "Professional light control for Govee and LIFX. Connect your API keys, manage colors, brightness, presets, and schedules.",
+    "Professional light control for Govee, LIFX, and Bluetooth. Connect API keys or pair nearby lights in Bluefy, then manage color, brightness, presets, and schedules.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
