@@ -61,8 +61,22 @@ function getSessionSnapshot() {
   return hasAnyConnection();
 }
 
+const BLE_SUPPORT_SSR: BleSupport = {
+  status: "unsupported",
+  label: "Checking Bluetooth…",
+  detail: "Bluetooth support is checked in the browser.",
+};
+
+let bleSupportCache: BleSupport | null = null;
+let bleSupportCacheKey = "";
+
 function getBleSupportSnapshot(): BleSupport {
-  return detectBleSupport();
+  const next = detectBleSupport();
+  const key = `${next.status}|${next.label}|${next.detail}`;
+  if (bleSupportCache && bleSupportCacheKey === key) return bleSupportCache;
+  bleSupportCache = next;
+  bleSupportCacheKey = key;
+  return next;
 }
 
 function subscribeBleSupport(onStoreChange: () => void) {
@@ -94,11 +108,7 @@ export default function ConnectPage() {
   const bleSupport = useSyncExternalStore(
     subscribeBleSupport,
     getBleSupportSnapshot,
-    (): BleSupport => ({
-      status: "unsupported",
-      label: "Checking Bluetooth…",
-      detail: "Bluetooth support is checked in the browser.",
-    }),
+    () => BLE_SUPPORT_SSR,
   );
   const linked = useMemo(
     () => (providersCsv ? (providersCsv.split(",") as ProviderId[]) : []),
