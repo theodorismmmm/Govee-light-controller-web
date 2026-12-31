@@ -74,7 +74,7 @@ export function AssistantPanel({
 
         <form className="mt-3 flex min-h-0 flex-1 flex-col gap-3" onSubmit={handleSubmit}>
           <textarea
-            className="glass-field min-h-[88px] flex-1 resize-none py-3"
+            className="glass-field min-h-[140px] flex-1 resize-none py-3"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             placeholder="Turn the living room into a slow amber breathe"

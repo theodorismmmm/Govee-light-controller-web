@@ -166,7 +166,7 @@ export function ControlPanel({
           </label>
 
           {supportsColor ? (
-            <div className="mt-6">
+            <div className="mt-4">
               <ColorControls
                 color={device.state.color}
                 disabled={busy}
@@ -177,7 +177,7 @@ export function ControlPanel({
           ) : null}
 
           {supportsTem ? (
-            <div className="mt-6 space-y-4">
+            <div className="mt-4 space-y-3 pb-2">
               <div className="flex items-center justify-between text-xs text-white/60">
                 <span>Warm</span>
                 <span className="tabular-nums">{colorTem}K</span>
@@ -228,7 +228,7 @@ export function ControlPanel({
             </div>
           ) : null}
 
-          <div className="mt-6">
+          <div className="mt-4">
             <div className="mb-3 text-xs uppercase tracking-[0.14em] text-white/55">
               Scenes
             </div>

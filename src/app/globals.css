@@ -239,6 +239,7 @@ textarea {
 .dashboard-main {
   display: flex;
   min-height: 0;
+  flex: 1;
   flex-direction: column;
   overflow: hidden;
 }
@@ -411,6 +412,11 @@ textarea {
 
 .glass-field::placeholder {
   color: rgba(255, 255, 255, 0.38);
+}
+
+.assistant-main textarea.glass-field {
+  height: auto;
+  min-height: 140px;
 }
 
 .power-orb {

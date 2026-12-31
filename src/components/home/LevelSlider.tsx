@@ -119,9 +119,9 @@ export function LevelSlider({
       <span className="level-slider-track" aria-hidden />
       <span className="level-slider-fill" aria-hidden />
       <span className="level-slider-thumb" aria-hidden />
-      {compact ? null : (
+      {compact || tone === "temperature" ? null : (
         <span className="level-slider-value" aria-hidden>
-          {tone === "temperature" ? `${value}K` : `${value}%`}
+          {`${value}%`}
         </span>
       )}
     </div>

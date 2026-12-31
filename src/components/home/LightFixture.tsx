@@ -12,8 +12,8 @@ type Props = {
 };
 
 function glowOpacity(device: DeviceView): number {
-  if (!device.state.power) return 0.1;
-  return 0.22 + (device.state.brightness / 100) * 0.78;
+  if (!device.state.power) return 0.08;
+  return 0.12 + (device.state.brightness / 100) * 0.88;
 }
 
 export function LightFixture({ device, size = 92, kind }: Props) {
@@ -29,7 +29,7 @@ export function LightFixture({ device, size = 92, kind }: Props) {
   const glow = on ? hex : "#3a3d46";
   const opacity = glowOpacity(device);
   const shell = on ? glow : "#c5c9d1";
-  const strength = on ? 0.28 + (brightness / 100) * 0.72 : 0;
+  const strength = on ? 0.12 + (brightness / 100) * 0.88 : 0;
 
   return (
     <div
@@ -97,21 +97,21 @@ function Bulb({
   on: boolean;
   brightness: number;
 }) {
-  const lit = on ? 0.32 + (brightness / 100) * 0.68 : 0;
+  const lit = on ? Math.max(0.08, brightness / 100) : 0;
   const glass = on ? color : "#d5d8de";
 
   return (
     <g>
       <defs>
         <radialGradient id={`${uid}-glass`} cx="38%" cy="32%" r="72%">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity={on ? 0.72 : 0.28} />
-          <stop offset="28%" stopColor={glass} stopOpacity={on ? 0.55 + lit * 0.35 : 0.42} />
-          <stop offset="72%" stopColor={glass} stopOpacity={on ? 0.78 : 0.55} />
-          <stop offset="100%" stopColor={on ? color : "#8d929c"} stopOpacity={on ? 0.92 : 0.7} />
+          <stop offset="0%" stopColor="#ffffff" stopOpacity={on ? 0.28 + lit * 0.55 : 0.28} />
+          <stop offset="28%" stopColor={glass} stopOpacity={on ? 0.28 + lit * 0.62 : 0.42} />
+          <stop offset="72%" stopColor={glass} stopOpacity={on ? 0.38 + lit * 0.52 : 0.55} />
+          <stop offset="100%" stopColor={on ? color : "#8d929c"} stopOpacity={on ? 0.45 + lit * 0.5 : 0.7} />
         </radialGradient>
         <radialGradient id={`${uid}-core`} cx="50%" cy="46%" r="48%">
-          <stop offset="0%" stopColor="#fffdf6" stopOpacity={on ? 0.95 : 0} />
-          <stop offset="42%" stopColor={color} stopOpacity={on ? 0.55 * lit : 0} />
+          <stop offset="0%" stopColor="#fffdf6" stopOpacity={on ? 0.35 + lit * 0.65 : 0} />
+          <stop offset="42%" stopColor={color} stopOpacity={on ? 0.2 + lit * 0.7 : 0} />
           <stop offset="100%" stopColor={color} stopOpacity="0" />
         </radialGradient>
         <linearGradient id={`${uid}-base`} x1="0" x2="1" y1="0" y2="0">
@@ -125,10 +125,10 @@ function Bulb({
       <ellipse
         cx="60"
         cy="46"
-        rx={on ? 30 : 22}
-        ry={on ? 28 : 20}
+        rx={on ? 18 + lit * 16 : 22}
+        ry={on ? 16 + lit * 16 : 20}
         fill={color}
-        fillOpacity={on ? 0.18 + lit * 0.28 : 0}
+        fillOpacity={on ? 0.08 + lit * 0.42 : 0}
       />
 
       <path
@@ -145,7 +145,7 @@ function Bulb({
         stroke={on ? "#fff6d8" : "rgba(90,94,102,0.55)"}
         strokeWidth={on ? 1.7 : 1.2}
         strokeLinecap="round"
-        opacity={on ? 0.55 + lit * 0.45 : 0.55}
+        opacity={on ? 0.25 + lit * 0.75 : 0.55}
       />
       <path
         d="M54.2 47.2c1.1 3.4 2.2 5.2 5.8 5.2s4.7-1.8 5.8-5.2"
@@ -154,7 +154,7 @@ function Bulb({
         strokeWidth="1.1"
         opacity={on ? 0.9 : 0.45}
       />
-      <circle cx="60" cy="41" r={on ? 3.4 : 2.2} fill={on ? "#fffdf4" : "#c5c9d1"} fillOpacity={on ? 0.95 : 0.7} />
+      <circle cx="60" cy="41" r={on ? 2.2 + lit * 1.8 : 2.2} fill={on ? "#fffdf4" : "#c5c9d1"} fillOpacity={on ? 0.4 + lit * 0.6 : 0.7} />
 
       <path
         d="M49 24c2.4-5.2 6.4-8.2 11.2-8.6"
