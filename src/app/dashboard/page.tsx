@@ -11,6 +11,7 @@ import {
 } from "react";
 import { AssistantPanel } from "@/components/ai/AssistantPanel";
 import { AuthControls } from "@/components/auth/AuthControls";
+import { AdvancedSettings } from "@/components/home/AdvancedSettings";
 import { BackgroundPicker } from "@/components/home/BackgroundPicker";
 import { ControlPanel } from "@/components/home/ControlPanel";
 import { GroupsPanel } from "@/components/home/GroupsPanel";
@@ -66,7 +67,7 @@ import {
 } from "@/lib/storage";
 import type { CustomGroup, DeviceView, Schedule } from "@/lib/types";
 
-type Tab = "home" | "groups" | "assistant" | "schedules";
+type Tab = "home" | "groups" | "assistant" | "schedules" | "advanced";
 
 function subscribeStorage(onStoreChange: () => void) {
   window.addEventListener("storage", onStoreChange);
@@ -884,6 +885,8 @@ export default function DashboardPage() {
               onChange={updateSchedules}
             />
           ) : null}
+
+          {tab === "advanced" ? <AdvancedSettings /> : null}
         </div>
       </div>
 
@@ -895,6 +898,7 @@ export default function DashboardPage() {
               ["groups", "Groups"],
               ["assistant", "AI"],
               ["schedules", "Scenes"],
+              ["advanced", "Advanced"],
             ] as const
           ).map(([id, label]) => (
             <button

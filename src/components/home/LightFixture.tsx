@@ -12,8 +12,8 @@ type Props = {
 };
 
 function glowOpacity(device: DeviceView): number {
-  if (!device.state.power) return 0.16;
-  return 0.4 + (device.state.brightness / 100) * 0.6;
+  if (!device.state.power) return 0.1;
+  return 0.22 + (device.state.brightness / 100) * 0.78;
 }
 
 export function LightFixture({ device, size = 92, kind }: Props) {
@@ -25,9 +25,11 @@ export function LightFixture({ device, size = 92, kind }: Props) {
     device.state.color.b,
   );
   const on = device.state.power;
+  const brightness = device.state.brightness;
   const glow = on ? hex : "#3a3d46";
   const opacity = glowOpacity(device);
   const shell = on ? glow : "#c5c9d1";
+  const strength = on ? 0.28 + (brightness / 100) * 0.72 : 0;
 
   return (
     <div
@@ -36,6 +38,7 @@ export function LightFixture({ device, size = 92, kind }: Props) {
         width: size,
         height: size,
         ["--glow" as string]: on ? `${hex}cc` : "transparent",
+        ["--glow-strength" as string]: String(strength),
         opacity: on ? 1 : 0.78,
       }}
       aria-hidden
@@ -66,7 +69,9 @@ export function LightFixture({ device, size = 92, kind }: Props) {
 
         <ellipse cx="60" cy="66" rx="50" ry="42" fill={`url(#${uid}-glow)`} />
 
-        {fixture === "bulb" ? <Bulb uid={uid} shell={shell} on={on} /> : null}
+        {fixture === "bulb" ? (
+          <Bulb uid={uid} color={hex} on={on} brightness={brightness} />
+        ) : null}
         {fixture === "strip" ? <Strip uid={uid} glow={glow} on={on} /> : null}
         {fixture === "neon" ? <Neon glow={glow} on={on} /> : null}
         {fixture === "floorLamp" ? <FloorLamp uid={uid} glow={glow} on={on} /> : null}
@@ -81,27 +86,101 @@ export function LightFixture({ device, size = 92, kind }: Props) {
   );
 }
 
-function Bulb({ uid, shell, on }: { uid: string; shell: string; on: boolean }) {
+function Bulb({
+  uid,
+  color,
+  on,
+  brightness,
+}: {
+  uid: string;
+  color: string;
+  on: boolean;
+  brightness: number;
+}) {
+  const lit = on ? 0.32 + (brightness / 100) * 0.68 : 0;
+  const glass = on ? color : "#d5d8de";
+
   return (
     <g>
-      <path
-        d="M60 16c-16.5 0-28 12.4-28 27.6 0 10.2 5.4 16.8 10.2 21.4 2.4 2.3 3.6 5.4 3.6 8.6h28.4c0-3.2 1.2-6.3 3.6-8.6C82.6 60.4 88 53.8 88 43.6 88 28.4 76.5 16 60 16z"
-        fill={shell}
-        fillOpacity={on ? 0.94 : 0.62}
-        stroke="rgba(255,255,255,0.72)"
-        strokeWidth="1.5"
+      <defs>
+        <radialGradient id={`${uid}-glass`} cx="38%" cy="32%" r="72%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity={on ? 0.72 : 0.28} />
+          <stop offset="28%" stopColor={glass} stopOpacity={on ? 0.55 + lit * 0.35 : 0.42} />
+          <stop offset="72%" stopColor={glass} stopOpacity={on ? 0.78 : 0.55} />
+          <stop offset="100%" stopColor={on ? color : "#8d929c"} stopOpacity={on ? 0.92 : 0.7} />
+        </radialGradient>
+        <radialGradient id={`${uid}-core`} cx="50%" cy="46%" r="48%">
+          <stop offset="0%" stopColor="#fffdf6" stopOpacity={on ? 0.95 : 0} />
+          <stop offset="42%" stopColor={color} stopOpacity={on ? 0.55 * lit : 0} />
+          <stop offset="100%" stopColor={color} stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={`${uid}-base`} x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0%" stopColor="#8d9098" />
+          <stop offset="38%" stopColor="#e7e9ee" />
+          <stop offset="62%" stopColor="#b7bbc3" />
+          <stop offset="100%" stopColor="#6f737c" />
+        </linearGradient>
+      </defs>
+
+      <ellipse
+        cx="60"
+        cy="46"
+        rx={on ? 30 : 22}
+        ry={on ? 28 : 20}
+        fill={color}
+        fillOpacity={on ? 0.18 + lit * 0.28 : 0}
       />
-      <ellipse cx="52" cy="34" rx="8" ry="12" fill="white" fillOpacity={on ? 0.42 : 0.16} />
+
       <path
-        d="M52 48c2.4 6 5.2 9 8 9s5.6-3 8-9"
-        fill="none"
-        stroke={on ? "rgba(255,255,255,0.7)" : "rgba(80,84,92,0.45)"}
+        d="M60 12c-17.2 0-29.4 13.2-29.4 29.4 0 9.6 4.2 16.4 8.8 21.2 3.2 3.3 5.2 6.6 5.8 10.2h29.6c.6-3.6 2.6-6.9 5.8-10.2 4.6-4.8 8.8-11.6 8.8-21.2C89.4 25.2 77.2 12 60 12z"
+        fill={`url(#${uid}-glass)`}
+        stroke="rgba(255,255,255,0.78)"
         strokeWidth="1.4"
       />
-      <rect x="48" y="74" width="24" height="7" rx="2" fill={`url(#${uid}-metal)`} />
-      <rect x="50" y="82" width="20" height="5" rx="1.4" fill="#9aa0aa" />
-      <rect x="52" y="88" width="16" height="5" rx="1.4" fill="#7d828c" />
-      <rect x="54" y="94" width="12" height="4" rx="1.4" fill="#6a6f78" />
+      <ellipse cx="60" cy="40" rx="16" ry="18" fill={`url(#${uid}-core)`} />
+
+      <path
+        d="M52.5 46.5c1.6-7.4 4.2-12.2 7.5-12.2s5.9 4.8 7.5 12.2"
+        fill="none"
+        stroke={on ? "#fff6d8" : "rgba(90,94,102,0.55)"}
+        strokeWidth={on ? 1.7 : 1.2}
+        strokeLinecap="round"
+        opacity={on ? 0.55 + lit * 0.45 : 0.55}
+      />
+      <path
+        d="M54.2 47.2c1.1 3.4 2.2 5.2 5.8 5.2s4.7-1.8 5.8-5.2"
+        fill="none"
+        stroke={on ? "#ffe7a3" : "rgba(90,94,102,0.4)"}
+        strokeWidth="1.1"
+        opacity={on ? 0.9 : 0.45}
+      />
+      <circle cx="60" cy="41" r={on ? 3.4 : 2.2} fill={on ? "#fffdf4" : "#c5c9d1"} fillOpacity={on ? 0.95 : 0.7} />
+
+      <path
+        d="M49 24c2.4-5.2 6.4-8.2 11.2-8.6"
+        fill="none"
+        stroke="white"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        opacity={on ? 0.55 : 0.28}
+      />
+      <ellipse cx="50" cy="34" rx="5.5" ry="9" fill="white" fillOpacity={on ? 0.28 : 0.12} />
+
+      <path
+        d="M48.2 72.4h23.6c.4 2.2.2 3.6-.8 4.6H49c-1-1-.2-2.4-.8-4.6z"
+        fill={`url(#${uid}-base)`}
+      />
+      <rect x="48.5" y="77.2" width="23" height="4.2" rx="1.2" fill="#9aa0aa" />
+      <rect x="49.6" y="81.6" width="20.8" height="3.8" rx="1.1" fill="#b7bcc4" />
+      <rect x="50.8" y="85.6" width="18.4" height="3.6" rx="1.1" fill="#8f949e" />
+      <rect x="52.2" y="89.4" width="15.6" height="3.4" rx="1.1" fill="#aeb3bb" />
+      <rect x="54" y="93" width="12" height="3.2" rx="1.2" fill="#7c818a" />
+      <ellipse cx="60" cy="97.4" rx="4.2" ry="1.8" fill="#5e636c" />
+      <path
+        d="M50 78.4h20"
+        stroke="rgba(255,255,255,0.35)"
+        strokeWidth="0.8"
+      />
     </g>
   );
 }
