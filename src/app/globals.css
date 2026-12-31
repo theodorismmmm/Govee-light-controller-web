@@ -315,6 +315,15 @@ textarea {
   overflow: hidden;
 }
 
+.light-tile-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
 .light-tile .level-slider {
   overflow: visible;
 }
@@ -350,7 +359,7 @@ textarea {
 
 @media (max-height: 820px) {
   .light-tile .fixture-glow {
-    transform: scale(0.86);
+    transform: scale(0.92);
   }
 
   .dashboard-shell {
@@ -498,7 +507,7 @@ textarea {
 .level-slider-thumb {
   position: absolute;
   top: 50%;
-  left: var(--slider-fill, 0%);
+  left: clamp(12px, var(--slider-fill, 0%), calc(100% - 12px));
   width: 24px;
   height: 24px;
   border-radius: 50%;

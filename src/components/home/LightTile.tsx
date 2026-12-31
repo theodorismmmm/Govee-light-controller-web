@@ -54,7 +54,7 @@ export function LightTile({
 
   return (
     <article
-      className={`liquid-glass light-tile rounded-[24px] p-3 transition ${
+      className={`liquid-glass light-tile flex flex-col rounded-[24px] p-3 transition ${
         selected ? "ring-2 ring-white/70" : ""
       }`}
       style={{
@@ -95,11 +95,11 @@ export function LightTile({
       <button
         type="button"
         onClick={onSelect}
-        className="mt-1 block w-full"
+        className="light-tile-body mt-1 block w-full"
         aria-label={`Open controls for ${device.deviceName}`}
       >
-        <LightFixture device={preview} size={72} />
-        <div className="mt-1 flex items-center justify-between text-xs text-white/70">
+        <LightFixture device={preview} size={84} />
+        <div className="mt-1 flex w-full items-center justify-between text-xs text-white/70">
           <span>
             {device.state.online
               ? preview.state.power
@@ -111,7 +111,7 @@ export function LightTile({
         </div>
       </button>
 
-      <div className="mt-2">
+      <div className="mt-auto pt-2">
         <LevelSlider
           value={brightness}
           color={hex}
