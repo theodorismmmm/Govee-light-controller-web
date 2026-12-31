@@ -38,7 +38,7 @@ export const PROVIDERS: ProviderInfo[] = [
     name: "Bluetooth",
     shortName: "BLE",
     description:
-      "Pair nearby Govee lights over Web Bluetooth. On iPhone and iPad, open OpenLights in the Bluefy browser.",
+      "Pair nearby Govee lights over Web Bluetooth. On iPhone and iPad, open OpenLights Cloud in the Bluefy browser.",
     credentialLabel: "Bluetooth",
     credentialHint: "",
     docsHint:

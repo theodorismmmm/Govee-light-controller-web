@@ -1,7 +1,7 @@
 import type { BleDeviceRecord } from "./ble/types";
 import { DEFAULT_HOME_PREFS, type HomePrefs } from "./home";
 import type { ProviderId } from "./providers/types";
-import type { Schedule } from "./types";
+import type { CustomGroup, Schedule } from "./types";
 
 const API_KEYS = "openlights.providerKeys";
 const LEGACY_API_KEY = "openlights.goveeApiKey";
@@ -9,6 +9,8 @@ const BLE_DEVICES = "openlights.bleDevices";
 const DEMO = "openlights.demoMode";
 const SCHEDULES = "openlights.schedules";
 const HOME_PREFS = "openlights.homePrefs";
+const GROQ_API_KEY = "openlights.groqApiKey";
+const CUSTOM_GROUPS = "openlights.customGroups";
 export const STORAGE_EVENT = "openlights-storage";
 
 type KeyMap = Partial<Record<Exclude<ProviderId, "ble">, string>>;
@@ -195,4 +197,41 @@ export function patchHomePrefs(patch: Partial<HomePrefs>): HomePrefs {
   const next = { ...getHomePrefs(), ...patch };
   saveHomePrefs(next);
   return next;
+}
+
+export function getGroqApiKey(): string | null {
+  if (typeof window === "undefined") return null;
+  const value = localStorage.getItem(GROQ_API_KEY);
+  return value?.trim() ? value.trim() : null;
+}
+
+export function setGroqApiKey(key: string): void {
+  const trimmed = key.trim();
+  if (trimmed) localStorage.setItem(GROQ_API_KEY, trimmed);
+  else localStorage.removeItem(GROQ_API_KEY);
+  notifyStorage();
+}
+
+export function getCustomGroups(): CustomGroup[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(CUSTOM_GROUPS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as CustomGroup[];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (group) =>
+        group &&
+        typeof group.id === "string" &&
+        typeof group.name === "string" &&
+        Array.isArray(group.memberKeys),
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomGroups(groups: CustomGroup[]): void {
+  localStorage.setItem(CUSTOM_GROUPS, JSON.stringify(groups));
+  notifyStorage();
 }

@@ -106,7 +106,7 @@ export function ControlPanel({
 
         <div className="relative min-h-0 flex-1 overflow-y-auto scroll-thin px-5 pb-6">
           <div className="mt-3 flex items-center gap-4">
-            <LightFixture device={device} size={120} />
+            <LightFixture device={device} size={88} />
             <div className="flex-1 space-y-3">
               <button
                 type="button"

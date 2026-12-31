@@ -1,5 +1,5 @@
 import { detectFixture, fixtureLabel } from "./home";
-import type { DeviceView, GoveeDevice } from "./types";
+import type { CustomGroup, DeviceView, GoveeDevice } from "./types";
 import { deviceKey } from "./types";
 
 export const GOVEE_GROUP_SKUS = new Set([
@@ -117,8 +117,49 @@ export function controlTargets(
   selected: DeviceView,
   all: DeviceView[],
 ): DeviceView[] {
-  if (selected.kind === "modelGroup" && selected.memberKeys?.length) {
+  if (
+    (selected.kind === "modelGroup" || selected.kind === "customGroup") &&
+    selected.memberKeys?.length
+  ) {
     return all.filter((d) => selected.memberKeys!.includes(deviceKey(d)));
   }
   return [selected];
+}
+
+export function buildCustomGroupViews(
+  groups: CustomGroup[],
+  devices: DeviceView[],
+): DeviceView[] {
+  const physical = devices.filter((device) => isPhysicalLight(device));
+  return groups.flatMap((group) => {
+    const members = physical.filter((device) =>
+      group.memberKeys.includes(deviceKey(device)),
+    );
+    if (members.length === 0) return [];
+    const lead = members.find((member) => member.state.power) ?? members[0];
+    const onCount = members.filter((member) => member.state.power).length;
+    return [
+      {
+        provider: lead.provider ?? "govee",
+        sku: "CustomGroup",
+        device: group.id,
+        deviceName: group.name,
+        type: "openlights.types.custom_group",
+        capabilities: lead.capabilities,
+        state: {
+          power: onCount > 0,
+          brightness: Math.round(
+            members.reduce((sum, member) => sum + member.state.brightness, 0) /
+              members.length,
+          ),
+          color: lead.state.color,
+          colorTem: lead.state.colorTem,
+          online: members.some((member) => member.state.online),
+        },
+        kind: "customGroup" as const,
+        memberKeys: members.map((member) => deviceKey(member)),
+        memberCount: members.length,
+      },
+    ];
+  });
 }

@@ -10,7 +10,9 @@ import {
   type BleSupport,
 } from "@/lib/ble/support";
 import { PROVIDERS, type ProviderId } from "@/lib/providers/types";
+import { AuthControls } from "@/components/auth/AuthControls";
 import { HomeBackground } from "@/components/home/HomeBackground";
+import { BRAND } from "@/lib/brand";
 import { DEFAULT_HOME_PREFS } from "@/lib/home";
 import {
   STORAGE_EVENT,
@@ -192,25 +194,28 @@ export default function ConnectPage() {
   }
 
   return (
-    <div className="home-shell">
+    <div className="home-shell page-fit">
       <HomeBackground
         backgroundId={prefs.backgroundId}
         customBackground={prefs.customBackground}
       />
 
-      <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center px-5 py-10">
-        <div className="liquid-glass liquid-glass-strong rounded-[32px] p-6 sm:p-7">
-          <Link
-            href={hasSession ? "/dashboard" : "/"}
-            className="text-sm text-white/60 transition hover:text-white"
-          >
-            {hasSession ? "Back to home" : "Back to OpenLights"}
-          </Link>
+      <div className="relative z-10 mx-auto flex h-full w-full max-w-lg flex-col justify-center px-4 py-3">
+        <div className="liquid-glass liquid-glass-strong max-h-full overflow-y-auto rounded-[28px] p-5 scroll-thin sm:p-6">
+          <div className="flex items-center justify-between gap-3">
+            <Link
+              href={hasSession ? "/dashboard" : "/"}
+              className="text-sm text-white/60 transition hover:text-white"
+            >
+              {hasSession ? "Back to home" : `Back to ${BRAND.name}`}
+            </Link>
+            <AuthControls />
+          </div>
 
-          <h1 className="mt-5 text-3xl font-semibold tracking-tight">
+          <h1 className="mt-4 text-2xl font-semibold tracking-tight sm:text-3xl">
             {adding ? "Add provider" : "Connect lights"}
           </h1>
-          <p className="mt-3 text-white/70">
+          <p className="mt-2 text-sm text-white/70">
             Link a cloud API or pair nearby lights over Bluetooth. Credentials and
             BLE pairings stay in this browser.
           </p>
@@ -218,7 +223,7 @@ export default function ConnectPage() {
           <div
             role="tablist"
             aria-label="Light provider"
-            className="mt-8 grid grid-cols-3 gap-2"
+            className="mt-5 grid grid-cols-3 gap-2"
           >
             {PROVIDERS.map((item) => {
               const selected = provider === item.id;
@@ -286,7 +291,7 @@ export default function ConnectPage() {
             </div>
           ) : null}
 
-          <form onSubmit={onSubmit} className="mt-8 space-y-5">
+          <form onSubmit={onSubmit} className="mt-5 space-y-4">
             {!isBle ? (
               <label className="block">
                 <span className="mb-2 block text-xs uppercase tracking-[0.14em] text-white/55">
@@ -299,7 +304,7 @@ export default function ConnectPage() {
                   value={key}
                   onChange={(e) => setKey(e.target.value)}
                   placeholder={active.credentialHint}
-                  className="glass-field h-14"
+                  className="glass-field h-12"
                 />
               </label>
             ) : null}
@@ -315,7 +320,7 @@ export default function ConnectPage() {
               disabled={
                 loading || (isBle && bleSupport.status !== "ready")
               }
-              className="flex h-14 w-full items-center justify-center rounded-full bg-white text-base font-semibold text-black disabled:cursor-not-allowed disabled:opacity-70"
+              className="flex h-12 w-full items-center justify-center rounded-full bg-white text-base font-semibold text-black disabled:cursor-not-allowed disabled:opacity-70"
             >
               {loading
                 ? isBle
@@ -329,7 +334,7 @@ export default function ConnectPage() {
             </button>
           </form>
 
-          <div className="mt-8 border-t border-white/12 pt-6">
+          <div className="mt-5 border-t border-white/12 pt-4">
             <p className="text-sm text-white/65">{active.docsHint}</p>
             <button
               type="button"

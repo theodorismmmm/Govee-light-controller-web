@@ -48,7 +48,7 @@ export function BackgroundPicker({
         aria-label="Close background picker"
         onClick={onClose}
       />
-      <div className="liquid-glass liquid-glass-strong animate-sheet relative z-10 max-h-[min(92dvh,760px)] w-full max-w-2xl overflow-y-auto rounded-[28px] p-4 pb-5 scroll-thin sm:p-5 sm:pb-6">
+      <div className="liquid-glass liquid-glass-strong animate-sheet relative z-10 max-h-[min(92dvh,720px)] w-full max-w-2xl overflow-y-auto rounded-[28px] p-4 pb-5 scroll-thin sm:p-5 sm:pb-6">
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="text-xl font-semibold tracking-tight">Background</h2>

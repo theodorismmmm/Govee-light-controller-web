@@ -86,7 +86,7 @@ export function LightTile({
         className="mt-1 block w-full"
         aria-label={`Open controls for ${device.deviceName}`}
       >
-        <LightFixture device={device} size={108} />
+        <LightFixture device={device} size={72} />
         <div className="mt-1 flex items-center justify-between text-xs text-white/70">
           <span>{device.state.online ? (device.state.power ? "On" : "Off") : "Offline"}</span>
           <span className="tabular-nums">{brightness}%</span>

@@ -9,13 +9,21 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { AssistantPanel } from "@/components/ai/AssistantPanel";
+import { AuthControls } from "@/components/auth/AuthControls";
 import { BackgroundPicker } from "@/components/home/BackgroundPicker";
 import { ControlPanel } from "@/components/home/ControlPanel";
+import { GroupsPanel } from "@/components/home/GroupsPanel";
 import { HomeBackground } from "@/components/home/HomeBackground";
 import { LightTile } from "@/components/home/LightTile";
 import { SchedulesPanel } from "@/components/dashboard/SchedulesPanel";
+import { useLightingAnimator } from "@/hooks/useLightingAnimator";
 import { useScheduleRunner } from "@/hooks/useScheduleRunner";
+import { buildLightCatalog, resolveTargets } from "@/lib/ai/resolve";
+import type { LightingPlan } from "@/lib/ai/types";
 import { CUSTOM_BACKGROUND_ID } from "@/lib/backgrounds";
+import { BRAND } from "@/lib/brand";
+import { kelvinToRgb } from "@/lib/govee-color";
 import { controlTargets } from "@/lib/groups";
 import {
   DEFAULT_HOME_PREFS,
@@ -46,16 +54,19 @@ import {
   clearSession,
   connectedProviders,
   getBleDevices,
+  getCustomGroups,
+  getGroqApiKey,
   getHomePrefs,
   getSchedules,
   hasAnyConnection,
   isDemoMode,
   patchHomePrefs,
+  saveCustomGroups,
   saveSchedules,
 } from "@/lib/storage";
-import type { DeviceView, Schedule } from "@/lib/types";
+import type { CustomGroup, DeviceView, Schedule } from "@/lib/types";
 
-type Tab = "home" | "schedules";
+type Tab = "home" | "groups" | "assistant" | "schedules";
 
 function subscribeStorage(onStoreChange: () => void) {
   window.addEventListener("storage", onStoreChange);
@@ -90,6 +101,10 @@ function getHomePrefsServerSnapshot() {
   return JSON.stringify(DEFAULT_HOME_PREFS);
 }
 
+function getGroupsSnapshot() {
+  return JSON.stringify(getCustomGroups());
+}
+
 export default function DashboardPage() {
   const router = useRouter();
   const hasSession = useSyncExternalStore(
@@ -117,11 +132,23 @@ export default function DashboardPage() {
     getHomePrefsSnapshot,
     getHomePrefsServerSnapshot,
   );
+  const groupsJson = useSyncExternalStore(
+    subscribeStorage,
+    getGroupsSnapshot,
+    () => "[]",
+  );
   const storedSchedules = useMemo(
     () => JSON.parse(schedulesJson) as Schedule[],
     [schedulesJson],
   );
-  const prefs = useMemo(() => JSON.parse(prefsJson) as ReturnType<typeof getHomePrefs>, [prefsJson]);
+  const prefs = useMemo(
+    () => JSON.parse(prefsJson) as ReturnType<typeof getHomePrefs>,
+    [prefsJson],
+  );
+  const customGroups = useMemo(
+    () => JSON.parse(groupsJson) as CustomGroup[],
+    [groupsJson],
+  );
   const linkedProviders = useMemo(
     () => (providersCsv ? providersCsv.split(",") : []) as ProviderId[],
     [providersCsv],
@@ -150,21 +177,20 @@ export default function DashboardPage() {
     [devices, selectedKey],
   );
 
-  const physical = useMemo(
-    () => devices.filter(isPhysicalLight),
-    [devices],
-  );
+  const physical = useMemo(() => devices.filter(isPhysicalLight), [devices]);
   const litCount = physical.filter((d) => d.state.power).length;
 
   const rooms = useMemo(
-    () => groupDevicesByRoom(devices, prefs.rooms),
-    [devices, prefs.rooms],
+    () => groupDevicesByRoom(physical, prefs.rooms),
+    [physical, prefs.rooms],
   );
 
-  const visibleRooms = useMemo(() => {
-    if (roomFilter === "all") return rooms;
-    return rooms.filter((item) => item.room === roomFilter);
-  }, [rooms, roomFilter]);
+  const visibleLights = useMemo(() => {
+    if (roomFilter === "all") return physical;
+    return physical.filter(
+      (device) => roomForDeviceInHome(device, devices, prefs.rooms) === roomFilter,
+    );
+  }, [physical, roomFilter, devices, prefs.rooms]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -187,6 +213,49 @@ export default function DashboardPage() {
     setStatus("Schedule ran");
     void refresh();
   }, [refresh]);
+
+  const onAnimationFrame = useCallback(
+    (
+      keys: string[],
+      frameFor: (
+        device: DeviceView,
+        index: number,
+      ) => {
+        power: boolean;
+        brightness: number;
+        color: { r: number; g: number; b: number };
+        colorTem?: number;
+      },
+    ) => {
+      const keySet = new Set(keys);
+      setDevices((prev) =>
+        refreshGroupStates(
+          prev.map((device) => {
+            const index = keys.indexOf(deviceKey(device));
+            if (!keySet.has(deviceKey(device)) || index < 0) return device;
+            const frame = frameFor(device, index);
+            return {
+              ...device,
+              state: {
+                ...device.state,
+                power: frame.power,
+                brightness: frame.brightness,
+                color: frame.color,
+                colorTem: frame.colorTem ?? device.state.colorTem,
+              },
+            };
+          }),
+          prefs.rooms,
+        ),
+      );
+    },
+    [prefs.rooms],
+  );
+
+  const animator = useLightingAnimator({
+    devices: physical,
+    onFrame: onAnimationFrame,
+  });
 
   useEffect(() => {
     if (!hasSession) {
@@ -216,10 +285,6 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "instant" });
-  }, [tab]);
-
-  useEffect(() => {
     return subscribeBle(() => {
       const records = getBleDevices();
       if (records.length === 0) return;
@@ -241,6 +306,11 @@ export default function DashboardPage() {
     saveSchedules(next);
   }
 
+  function updateGroups(next: CustomGroup[]) {
+    saveCustomGroups(next);
+    void refresh();
+  }
+
   function patchDevices(
     keys: string[],
     patch: (device: DeviceView) => DeviceView,
@@ -257,6 +327,9 @@ export default function DashboardPage() {
   function targetsFor(device: DeviceView): DeviceView[] {
     if (device.kind === "sameModeGroup" || device.kind === "baseGroup") {
       return [device];
+    }
+    if (device.kind === "customGroup" || device.kind === "modelGroup") {
+      return inferGroupMembers(device, devices, prefs.rooms);
     }
     return controlTargets(device, devices);
   }
@@ -306,6 +379,7 @@ export default function DashboardPage() {
   }
 
   async function togglePower(device: DeviceView) {
+    animator.stop();
     const next = !device.state.power;
     await applyToTargets(
       device,
@@ -335,28 +409,15 @@ export default function DashboardPage() {
 
   function lightsInScope(): DeviceView[] {
     if (roomFilter === "all") return physical;
-    const section = rooms.find((item) => item.room === roomFilter);
-    if (!section) return [];
-    const keys = new Set<string>();
-    const scoped: DeviceView[] = [];
-    for (const device of section.devices) {
-      const members = isPhysicalLight(device)
-        ? [device]
-        : inferGroupMembers(device, devices, prefs.rooms);
-      for (const member of members) {
-        const key = deviceKey(member);
-        if (keys.has(key)) continue;
-        keys.add(key);
-        scoped.push(member);
-      }
-    }
-    return scoped;
+    return physical.filter(
+      (device) => roomForDeviceInHome(device, devices, prefs.rooms) === roomFilter,
+    );
   }
 
   async function setAllPower(on: boolean) {
-    const targets = lightsInScope();
+    animator.stop();
     await applyToMany(
-      targets,
+      lightsInScope(),
       (target) =>
         setPower(target.sku, target.device, on, target.provider ?? "govee"),
       (d) => ({ ...d, state: { ...d.state, power: on } }),
@@ -364,11 +425,11 @@ export default function DashboardPage() {
   }
 
   async function applyHomePreset(presetId: string) {
+    animator.stop();
     const preset = getPreset(presetId);
     if (!preset) return;
-    const targets = lightsInScope();
     await applyToMany(
-      targets,
+      lightsInScope(),
       async (target) => {
         const provider = target.provider ?? "govee";
         await setPower(target.sku, target.device, true, provider);
@@ -402,6 +463,7 @@ export default function DashboardPage() {
   }
 
   async function handleBrightness(device: DeviceView, value: number) {
+    animator.stop();
     await applyToTargets(
       device,
       async (target) => {
@@ -420,6 +482,7 @@ export default function DashboardPage() {
 
   async function handleColor(color: { r: number; g: number; b: number }) {
     if (!selected) return;
+    animator.stop();
     await applyToTargets(
       selected,
       async (target) => {
@@ -438,6 +501,7 @@ export default function DashboardPage() {
 
   async function handleColorTem(kelvin: number) {
     if (!selected) return;
+    animator.stop();
     await applyToTargets(
       selected,
       async (target) => {
@@ -456,6 +520,7 @@ export default function DashboardPage() {
 
   async function handlePreset(presetId: string) {
     if (!selected) return;
+    animator.stop();
     const preset = getPreset(presetId);
     if (!preset) return;
     await applyToTargets(
@@ -492,7 +557,86 @@ export default function DashboardPage() {
     );
   }
 
+  async function applyLightingPlan(plan: LightingPlan) {
+    animator.stop();
+    for (const command of plan.commands) {
+      const targets = resolveTargets(command.target, devices, prefs.rooms);
+      if (targets.length === 0) continue;
+      const preset = command.presetId ? getPreset(command.presetId) : undefined;
+      await applyToMany(
+        targets,
+        async (target) => {
+          const provider = target.provider ?? "govee";
+          if (command.power === false) {
+            await setPower(target.sku, target.device, false, provider);
+            return;
+          }
+          if (command.power === true || preset || command.brightness || command.color || command.colorTem) {
+            await setPower(target.sku, target.device, true, provider);
+          }
+          if (preset) {
+            await setColor(target.sku, target.device, preset.color, provider);
+            await setBrightness(target.sku, target.device, preset.brightness, provider);
+            if (preset.colorTem) {
+              await setColorTemperature(target.sku, target.device, preset.colorTem, provider);
+            }
+          }
+          if (command.color) {
+            await setColor(target.sku, target.device, command.color, provider);
+          }
+          if (typeof command.brightness === "number") {
+            await setBrightness(target.sku, target.device, command.brightness, provider);
+          }
+          if (typeof command.colorTem === "number") {
+            await setColorTemperature(target.sku, target.device, command.colorTem, provider);
+            if (!command.color) {
+              await setColor(target.sku, target.device, kelvinToRgb(command.colorTem), provider);
+            }
+          }
+        },
+        (d) => ({
+          ...d,
+          state: {
+            ...d.state,
+            power: command.power ?? (preset || command.brightness || command.color || command.colorTem ? true : d.state.power),
+            brightness: preset?.brightness ?? command.brightness ?? d.state.brightness,
+            color: preset?.color ?? command.color ?? (command.colorTem ? kelvinToRgb(command.colorTem) : d.state.color),
+            colorTem: preset?.colorTem ?? command.colorTem ?? d.state.colorTem,
+          },
+        }),
+      );
+    }
+
+    if (plan.animation) {
+      const targets = resolveTargets(plan.animation.target, devices, prefs.rooms);
+      animator.start(plan.animation, targets);
+    }
+    setStatus(plan.reply);
+  }
+
+  async function runAssistant(prompt: string) {
+    await withBusy(async () => {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      const localKey = getGroqApiKey();
+      if (localKey) headers["x-groq-api-key"] = localKey;
+      const res = await fetch("/api/ai/control", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          prompt,
+          catalog: buildLightCatalog(devices, prefs.rooms),
+        }),
+      });
+      const json = (await res.json()) as LightingPlan & { error?: string };
+      if (!res.ok) throw new Error(json.error || "Assistant failed");
+      await applyLightingPlan(json);
+    });
+  }
+
   function signOut() {
+    animator.stop();
     disconnectAllBle();
     clearSession();
     router.push("/");
@@ -512,7 +656,7 @@ export default function DashboardPage() {
 
   if (!hasSession) {
     return (
-      <div className="home-shell flex min-h-dvh items-center justify-center text-white/70">
+      <div className="home-shell page-fit flex items-center justify-center text-white/70">
         <HomeBackground
           backgroundId={prefs.backgroundId}
           customBackground={prefs.customBackground}
@@ -528,250 +672,254 @@ export default function DashboardPage() {
         minute: "2-digit",
       })
     : "—";
-  const dateLabel = now
-    ? now.toLocaleDateString([], {
-        weekday: "long",
-        month: "short",
-        day: "numeric",
-      })
-    : "";
 
   return (
-    <div className="home-shell">
+    <div className="home-shell page-fit">
       <HomeBackground
         backgroundId={prefs.backgroundId}
         customBackground={prefs.customBackground}
       />
 
-      <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-7xl flex-col px-4 pb-36 pt-4 sm:px-6 sm:pb-40">
-        <header className="liquid-glass rounded-[26px] px-4 py-3 sm:px-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 text-sm text-white/70">
-                <span className="tabular-nums">{timeLabel}</span>
-                <span aria-hidden>·</span>
-                <span>{dateLabel}</span>
-              </div>
-              {editingName ? (
-                <form
-                  className="mt-1 flex items-center gap-2"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    patchHomePrefs({ homeName: homeNameDraft.trim() || "Home" });
-                    setEditingName(false);
-                  }}
-                >
-                  <input
-                    className="glass-field h-10 max-w-[220px]"
-                    value={homeNameDraft}
-                    onChange={(e) => setHomeNameDraft(e.target.value)}
-                    aria-label="Home name"
-                  />
-                  <button type="submit" className="glass-chip">
-                    Save
-                  </button>
-                </form>
-              ) : (
-                <button
-                  type="button"
-                  className="mt-0.5 text-left"
-                  onClick={() => {
-                    setHomeNameDraft(prefs.homeName);
-                    setEditingName(true);
-                  }}
-                >
-                  <div className="text-2xl font-semibold tracking-tight">
-                    {prefs.homeName}
-                  </div>
-                  <div className="text-sm text-white/65">
-                    {now ? greetingForHour(now.getHours()) : "Welcome"}
-                    {loading
-                      ? " · Loading lights…"
-                      : ` · ${litCount} of ${physical.length} lights on`}
-                    {demo ? " · Sample home" : ""}
-                  </div>
-                </button>
-              )}
+      <div className="dashboard-shell relative z-10">
+        <header className="liquid-glass dashboard-header">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-xs text-white/60">
+              <span className="font-medium tracking-tight text-white/80">
+                {BRAND.name}
+              </span>
+              <span aria-hidden>·</span>
+              <span className="tabular-nums">{timeLabel}</span>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" className="glass-chip" onClick={() => void refresh()}>
-                Refresh
-              </button>
+            {editingName ? (
+              <form
+                className="mt-1 flex items-center gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  patchHomePrefs({ homeName: homeNameDraft.trim() || "Home" });
+                  setEditingName(false);
+                }}
+              >
+                <input
+                  className="glass-field h-9 max-w-[220px]"
+                  value={homeNameDraft}
+                  onChange={(e) => setHomeNameDraft(e.target.value)}
+                  aria-label="Home name"
+                />
+                <button type="submit" className="glass-chip">
+                  Save
+                </button>
+              </form>
+            ) : (
               <button
                 type="button"
-                className="glass-chip"
-                onClick={() => setPickerOpen(true)}
+                className="mt-0.5 text-left"
+                onClick={() => {
+                  setHomeNameDraft(prefs.homeName);
+                  setEditingName(true);
+                }}
               >
-                Wallpaper
+                <div className="truncate text-xl font-semibold tracking-tight">
+                  {prefs.homeName}
+                </div>
+                <div className="truncate text-xs text-white/65">
+                  {now ? greetingForHour(now.getHours()) : "Welcome"}
+                  {loading
+                    ? " · Loading lights…"
+                    : ` · ${litCount} of ${physical.length} lights on`}
+                  {demo ? " · Sample home" : ""}
+                  {animator.active
+                    ? ` · ${animator.active.kind}${animator.paused ? " paused" : ""}`
+                    : ""}
+                </div>
               </button>
-              <button type="button" className="glass-chip" onClick={() => void toggleFullscreen()}>
-                {fullscreen ? "Exit full screen" : "Full screen"}
-              </button>
-            </div>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button type="button" className="glass-chip" onClick={() => void refresh()}>
+              Refresh
+            </button>
+            <button
+              type="button"
+              className="glass-chip"
+              onClick={() => setPickerOpen(true)}
+            >
+              Wallpaper
+            </button>
+            <button type="button" className="glass-chip" onClick={() => void toggleFullscreen()}>
+              {fullscreen ? "Exit" : "Full screen"}
+            </button>
+            <AuthControls />
           </div>
         </header>
 
         {(error || status) && (
-          <div className="liquid-glass mt-3 rounded-2xl px-4 py-3 text-sm">
+          <div className="liquid-glass dashboard-banner">
             {error ? error : status}
           </div>
         )}
 
-        {tab === "home" ? (
-          <>
-            <div className="chip-row mt-4">
-              <button
-                type="button"
-                className="glass-chip"
-                data-active={roomFilter === "all"}
-                onClick={() => setRoomFilter("all")}
-              >
-                All rooms
-              </button>
-              {rooms.map((item) => (
+        <div className="dashboard-main">
+          {tab === "home" ? (
+            <>
+              <div className="chip-row">
                 <button
-                  key={item.room}
                   type="button"
                   className="glass-chip"
-                  data-active={roomFilter === item.room}
-                  onClick={() => setRoomFilter(item.room)}
+                  data-active={roomFilter === "all"}
+                  onClick={() => setRoomFilter("all")}
                 >
-                  {item.room}
+                  All rooms
                 </button>
-              ))}
-            </div>
-
-            <div className="chip-row mt-3">
-              <button
-                type="button"
-                className="glass-chip"
-                disabled={busy}
-                onClick={() => void setAllPower(true)}
-              >
-                All on
-              </button>
-              <button
-                type="button"
-                className="glass-chip"
-                disabled={busy}
-                onClick={() => void setAllPower(false)}
-              >
-                All off
-              </button>
-              {PRESETS.slice(0, 4).map((preset) => (
+                {rooms.map((item) => (
+                  <button
+                    key={item.room}
+                    type="button"
+                    className="glass-chip"
+                    data-active={roomFilter === item.room}
+                    onClick={() => setRoomFilter(item.room)}
+                  >
+                    {item.room}
+                  </button>
+                ))}
                 <button
-                  key={preset.id}
                   type="button"
                   className="glass-chip"
                   disabled={busy}
-                  onClick={() => void applyHomePreset(preset.id)}
+                  onClick={() => void setAllPower(true)}
                 >
-                  {preset.name}
+                  All on
                 </button>
-              ))}
-            </div>
-
-            {loading ? (
-              <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
-                {Array.from({ length: 6 }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="liquid-glass h-44 animate-pulse rounded-[24px]"
-                  />
+                <button
+                  type="button"
+                  className="glass-chip"
+                  disabled={busy}
+                  onClick={() => void setAllPower(false)}
+                >
+                  All off
+                </button>
+                {PRESETS.slice(0, 4).map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className="glass-chip"
+                    disabled={busy}
+                    onClick={() => void applyHomePreset(preset.id)}
+                  >
+                    {preset.name}
+                  </button>
                 ))}
               </div>
-            ) : visibleRooms.length === 0 ? (
-              <div className="liquid-glass mt-6 rounded-[24px] px-6 py-12 text-center text-white/70">
-                No lights in this view.{" "}
-                <Link href="/connect?add=1" className="underline">
-                  Add a provider
-                </Link>
-              </div>
-            ) : (
-              <div className="mt-6 space-y-7">
-                {visibleRooms.map((section) => {
-                  const lights = section.devices.filter(isPhysicalLight);
-                  const groups = section.devices.filter(isGroupDevice);
-                  const status =
-                    lights.length > 0
-                      ? `${lights.filter((d) => d.state.power).length} of ${lights.length} on`
-                      : `${groups.filter((d) => d.state.power).length} of ${groups.length} ${
-                          groups.length === 1 ? "group" : "groups"
-                        } on`;
-                  return (
-                    <section key={section.room}>
-                      <div className="mb-3 flex items-end justify-between gap-3">
-                        <div>
-                          <h2 className="text-lg font-semibold tracking-tight">
-                            {section.room}
-                          </h2>
-                          <p className="text-sm text-white/60">{status}</p>
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
-                        {section.devices.map((device) => {
-                          const key = deviceKey(device);
-                          return (
-                            <LightTile
-                              key={key}
-                              device={device}
-                              selected={selectedKey === key}
-                              busy={busy}
-                              onSelect={() => setSelectedKey(key)}
-                              onTogglePower={() => void togglePower(device)}
-                              onBrightness={(value) => void handleBrightness(device, value)}
-                            />
-                          );
-                        })}
-                      </div>
-                    </section>
-                  );
-                })}
-              </div>
-            )}
-          </>
-        ) : (
-          <div className="mt-5">
+
+              {loading ? (
+                <div className="tile-grid mt-3">
+                  {Array.from({ length: 8 }).map((_, i) => (
+                    <div
+                      key={i}
+                      className="liquid-glass animate-pulse rounded-[20px]"
+                    />
+                  ))}
+                </div>
+              ) : visibleLights.length === 0 ? (
+                <div className="liquid-glass mt-3 flex flex-1 items-center justify-center rounded-[24px] px-6 text-center text-white/70">
+                  No lights in this view.{" "}
+                  <Link href="/connect?add=1" className="underline">
+                    Add a provider
+                  </Link>
+                </div>
+              ) : (
+                <div className="tile-grid mt-3">
+                  {visibleLights.map((device) => {
+                    const key = deviceKey(device);
+                    return (
+                      <LightTile
+                        key={key}
+                        device={device}
+                        selected={selectedKey === key}
+                        busy={busy}
+                        onSelect={() => setSelectedKey(key)}
+                        onTogglePower={() => void togglePower(device)}
+                        onBrightness={(value) => void handleBrightness(device, value)}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          ) : null}
+
+          {tab === "groups" ? (
+            <GroupsPanel
+              devices={devices}
+              groups={customGroups}
+              selectedKey={selectedKey}
+              busy={busy}
+              onSelect={setSelectedKey}
+              onTogglePower={(device) => void togglePower(device)}
+              onBrightness={(device, value) => void handleBrightness(device, value)}
+              onSaveGroups={updateGroups}
+            />
+          ) : null}
+
+          {tab === "assistant" ? (
+            <AssistantPanel
+              busy={busy}
+              status={status}
+              animationLabel={
+                animator.active
+                  ? `${animator.active.kind}${animator.paused ? " paused" : " running"}`
+                  : null
+              }
+              paused={animator.paused}
+              onSubmit={runAssistant}
+              onPause={animator.pause}
+              onResume={animator.resume}
+              onStop={animator.stop}
+            />
+          ) : null}
+
+          {tab === "schedules" ? (
             <SchedulesPanel
               devices={devices}
               schedules={schedules}
               onChange={updateSchedules}
             />
-          </div>
-        )}
+          ) : null}
+        </div>
       </div>
 
       {selected || pickerOpen ? null : (
-      <nav className="home-dock liquid-glass">
-        {(
-          [
-            ["home", "Home"],
-            ["schedules", "Schedules"],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            className="glass-chip flex-1"
-            data-active={tab === id}
-            onClick={() => {
-              setTab(id);
-              if (id !== "home") setSelectedKey(null);
-            }}
-          >
-            {label}
+        <nav className="home-dock liquid-glass">
+          {(
+            [
+              ["home", "Home"],
+              ["groups", "Groups"],
+              ["assistant", "AI"],
+              ["schedules", "Scenes"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className="glass-chip flex-1"
+              data-active={tab === id}
+              onClick={() => {
+                setTab(id);
+                if (id !== "home" && id !== "groups") setSelectedKey(null);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+          <Link href="/connect?add=1" className="glass-chip flex-1">
+            Add
+          </Link>
+          <button type="button" className="glass-chip flex-1" onClick={signOut}>
+            Exit
           </button>
-        ))}
-        <Link href="/connect?add=1" className="glass-chip flex-1">
-          Add
-        </Link>
-        <button type="button" className="glass-chip flex-1" onClick={signOut}>
-          Exit
-        </button>
-      </nav>
+        </nav>
       )}
 
-      {selected && tab === "home" ? (
+      {selected && (tab === "home" || tab === "groups") ? (
         <ControlPanel
           device={selected}
           busy={busy}
@@ -783,6 +931,7 @@ export default function DashboardPage() {
             })
           }
           onPower={(on) => {
+            animator.stop();
             void applyToTargets(
               selected,
               (target) =>

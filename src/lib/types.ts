@@ -31,7 +31,14 @@ export type DeviceKind =
   | "device"
   | "sameModeGroup"
   | "baseGroup"
-  | "modelGroup";
+  | "modelGroup"
+  | "customGroup";
+
+export type CustomGroup = {
+  id: string;
+  name: string;
+  memberKeys: string[];
+};
 
 export type DeviceView = GoveeDevice & {
   state: DeviceState;

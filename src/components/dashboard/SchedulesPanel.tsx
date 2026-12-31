@@ -91,16 +91,16 @@ export function SchedulesPanel({ devices, schedules, onChange }: Props) {
   }
 
   return (
-    <div className="grid gap-4 pb-8 lg:grid-cols-[1.1fr_0.9fr]">
+    <div className="schedules-layout">
       <form
         onSubmit={onSubmit}
-        className="liquid-glass liquid-glass-strong rounded-[28px] p-5 md:p-6"
+        className="liquid-glass liquid-glass-strong rounded-[24px] p-4"
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-2xl font-semibold tracking-tight">New schedule</h2>
-            <p className="mt-2 text-sm text-white/65">
-              Schedules run in this browser while OpenLights is open.
+            <h2 className="text-xl font-semibold tracking-tight">New schedule</h2>
+            <p className="mt-1 text-sm text-white/65">
+              Schedules run in this browser while OpenLights Cloud is open.
             </p>
           </div>
           <button
@@ -111,9 +111,9 @@ export function SchedulesPanel({ devices, schedules, onChange }: Props) {
           </button>
         </div>
 
-        <div className="mt-6 space-y-5">
+        <div className="mt-3 space-y-2">
           <label className="block">
-            <span className="mb-2 block text-xs uppercase tracking-[0.14em] text-white/55">
+            <span className="mb-1 block text-xs uppercase tracking-[0.14em] text-white/55">
               Name
             </span>
             <input
@@ -124,7 +124,7 @@ export function SchedulesPanel({ devices, schedules, onChange }: Props) {
           </label>
 
           <label className="block">
-            <span className="mb-2 block text-xs uppercase tracking-[0.14em] text-white/55">
+            <span className="mb-1 block text-xs uppercase tracking-[0.14em] text-white/55">
               Time
             </span>
             <input
@@ -136,7 +136,7 @@ export function SchedulesPanel({ devices, schedules, onChange }: Props) {
           </label>
 
           <div>
-            <div className="mb-2 text-xs uppercase tracking-[0.14em] text-white/55">
+            <div className="mb-1 text-xs uppercase tracking-[0.14em] text-white/55">
               Days
             </div>
             <div className="flex flex-wrap gap-2">
@@ -158,7 +158,7 @@ export function SchedulesPanel({ devices, schedules, onChange }: Props) {
           </div>
 
           <div>
-            <div className="mb-2 text-xs uppercase tracking-[0.14em] text-white/55">
+            <div className="mb-1 text-xs uppercase tracking-[0.14em] text-white/55">
               Lights
             </div>
             <div className="flex flex-wrap gap-2">
@@ -189,7 +189,7 @@ export function SchedulesPanel({ devices, schedules, onChange }: Props) {
           </div>
 
           <div>
-            <div className="mb-2 text-xs uppercase tracking-[0.14em] text-white/55">
+            <div className="mb-1 text-xs uppercase tracking-[0.14em] text-white/55">
               Action
             </div>
             <div className="flex flex-wrap gap-2">
@@ -213,7 +213,7 @@ export function SchedulesPanel({ devices, schedules, onChange }: Props) {
               ))}
             </div>
 
-            <div className="mt-4">
+            <div className="mt-2">
               {actionKind === "power" ? (
                 <button
                   type="button"
@@ -263,11 +263,11 @@ export function SchedulesPanel({ devices, schedules, onChange }: Props) {
         </div>
       </form>
 
-      <div className="liquid-glass liquid-glass-strong rounded-[28px] p-5 md:p-6">
-        <h2 className="text-2xl font-semibold tracking-tight">
+      <div className="liquid-glass liquid-glass-strong overflow-y-auto rounded-[24px] p-4 scroll-thin">
+        <h2 className="text-xl font-semibold tracking-tight">
           Active schedules
         </h2>
-        <div className="mt-6 space-y-3">
+        <div className="mt-4 space-y-3">
           {schedules.length === 0 ? (
             <p className="text-sm text-white/65">
               No schedules yet. Create one to automate your lights.
