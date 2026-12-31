@@ -25,7 +25,6 @@ import {
   isGroupDevice,
   isPhysicalLight,
   refreshGroupStates,
-  roomForDevice,
   roomForDeviceInHome,
 } from "@/lib/home";
 import {
@@ -336,7 +335,22 @@ export default function DashboardPage() {
 
   function lightsInScope(): DeviceView[] {
     if (roomFilter === "all") return physical;
-    return physical.filter((d) => roomForDevice(d, prefs.rooms) === roomFilter);
+    const section = rooms.find((item) => item.room === roomFilter);
+    if (!section) return [];
+    const keys = new Set<string>();
+    const scoped: DeviceView[] = [];
+    for (const device of section.devices) {
+      const members = isPhysicalLight(device)
+        ? [device]
+        : inferGroupMembers(device, devices, prefs.rooms);
+      for (const member of members) {
+        const key = deviceKey(member);
+        if (keys.has(key)) continue;
+        keys.add(key);
+        scoped.push(member);
+      }
+    }
+    return scoped;
   }
 
   async function setAllPower(on: boolean) {
@@ -605,7 +619,7 @@ export default function DashboardPage() {
 
         {tab === "home" ? (
           <>
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className="chip-row mt-4">
               <button
                 type="button"
                 className="glass-chip"
@@ -627,7 +641,7 @@ export default function DashboardPage() {
               ))}
             </div>
 
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="chip-row mt-3">
               <button
                 type="button"
                 className="glass-chip"
@@ -676,10 +690,14 @@ export default function DashboardPage() {
             ) : (
               <div className="mt-6 space-y-7">
                 {visibleRooms.map((section) => {
-                  const onCount = section.devices.filter(
-                    (d) => isPhysicalLight(d) && d.state.power,
-                  ).length;
-                  const lightCount = section.devices.filter(isPhysicalLight).length;
+                  const lights = section.devices.filter(isPhysicalLight);
+                  const groups = section.devices.filter(isGroupDevice);
+                  const status =
+                    lights.length > 0
+                      ? `${lights.filter((d) => d.state.power).length} of ${lights.length} on`
+                      : `${groups.filter((d) => d.state.power).length} of ${groups.length} ${
+                          groups.length === 1 ? "group" : "groups"
+                        } on`;
                   return (
                     <section key={section.room}>
                       <div className="mb-3 flex items-end justify-between gap-3">
@@ -687,9 +705,7 @@ export default function DashboardPage() {
                           <h2 className="text-lg font-semibold tracking-tight">
                             {section.room}
                           </h2>
-                          <p className="text-sm text-white/60">
-                            {onCount} of {lightCount} on
-                          </p>
+                          <p className="text-sm text-white/60">{status}</p>
                         </div>
                       </div>
                       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">

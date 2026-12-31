@@ -4,7 +4,6 @@ import { useState } from "react";
 import { LightFixture } from "./LightFixture";
 import { rgbToHex } from "@/lib/govee-color";
 import { detectFixture, fixtureLabel, isGroupDevice } from "@/lib/home";
-import { getProvider } from "@/lib/providers/types";
 import type { DeviceView } from "@/lib/types";
 
 type Props = {
@@ -32,7 +31,6 @@ export function LightTile({
     device.state.color.b,
   );
   const fixture = detectFixture(device);
-  const provider = getProvider(device.provider ?? "govee");
   const group = isGroupDevice(device);
 
   function commitBrightness(value: number) {
@@ -66,7 +64,7 @@ export function LightTile({
           <div className="mt-0.5 truncate text-xs text-white/65">
             {group
               ? `${fixtureLabel(fixture)}${device.memberCount ? ` · ${device.memberCount}` : ""}`
-              : `${fixtureLabel(fixture)} · ${provider.shortName}`}
+              : fixtureLabel(fixture)}
           </div>
         </button>
         <button
