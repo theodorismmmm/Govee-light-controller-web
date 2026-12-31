@@ -12,6 +12,7 @@ import { parseStateFromCapabilities } from "./govee-parse";
 import { packRgb } from "./govee-color";
 import {
   annotateDevice,
+  buildCustomGroupViews,
   buildSyntheticModelGroups,
   isGoveeGroupSku,
 } from "./groups";
@@ -21,6 +22,7 @@ import {
   connectedProviders,
   getApiKey,
   getBleDevices,
+  getCustomGroups,
   isDemoMode,
 } from "./storage";
 
@@ -59,7 +61,8 @@ function withSyntheticGroups(devices: DeviceView[]): DeviceView[] {
     (d) => d.kind === "sameModeGroup" || d.kind === "baseGroup",
   );
   const synthetic = buildSyntheticModelGroups(physical);
-  return [...apiGroups, ...synthetic, ...physical];
+  const custom = buildCustomGroupViews(getCustomGroups(), physical);
+  return [...custom, ...apiGroups, ...synthetic, ...physical];
 }
 
 async function fetchGoveeDevices(): Promise<DeviceView[]> {

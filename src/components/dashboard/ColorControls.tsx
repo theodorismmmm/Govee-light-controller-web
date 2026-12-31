@@ -94,7 +94,7 @@ export function ColorControls({
         color={color}
         onChange={onChange}
         disabled={disabled}
-        size={228}
+        size={168}
       />
     </div>
   );

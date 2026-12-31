@@ -47,7 +47,7 @@ export function detectBleSupport(): BleSupport {
       status: "insecure",
       label: "HTTPS required",
       detail:
-        "Web Bluetooth only works on HTTPS (or localhost). Open OpenLights over a secure URL.",
+        "Web Bluetooth only works on HTTPS (or localhost). Open OpenLights Cloud over a secure URL.",
     };
   }
 

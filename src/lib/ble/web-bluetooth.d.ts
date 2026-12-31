@@ -1,4 +1,4 @@
-/** Minimal Web Bluetooth typings for OpenLights BLE control. */
+/** Minimal Web Bluetooth typings for OpenLights Cloud BLE control. */
 
 interface BluetoothRequestDeviceFilter {
   services?: BluetoothServiceUUID[];

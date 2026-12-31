@@ -45,7 +45,8 @@ export function isGroupDevice(device: DeviceView): boolean {
   return (
     device.kind === "sameModeGroup" ||
     device.kind === "baseGroup" ||
-    device.kind === "modelGroup"
+    device.kind === "modelGroup" ||
+    device.kind === "customGroup"
   );
 }
 
@@ -156,7 +157,10 @@ export function inferGroupMembers(
   rooms: Record<string, string>,
 ): DeviceView[] {
   const physical = devices.filter(isPhysicalLight);
-  if (group.kind === "modelGroup" && group.memberKeys?.length) {
+  if (
+    (group.kind === "modelGroup" || group.kind === "customGroup") &&
+    group.memberKeys?.length
+  ) {
     return physical.filter((device) =>
       group.memberKeys!.includes(deviceKey(device)),
     );

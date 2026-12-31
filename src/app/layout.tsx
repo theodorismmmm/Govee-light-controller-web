@@ -1,5 +1,7 @@
+import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata, Viewport } from "next";
 import { Outfit } from "next/font/google";
+import { BRAND } from "@/lib/brand";
 import "./globals.css";
 
 const outfit = Outfit({
@@ -9,9 +11,9 @@ const outfit = Outfit({
 });
 
 export const metadata: Metadata = {
-  title: "OpenLights",
+  title: BRAND.name,
   description:
-    "A full-screen smart home panel for Govee, LIFX, and Bluetooth lights. Control rooms, color, brightness, presets, and schedules from a liquid glass interface.",
+    "OpenLights Cloud is a professional smart lighting panel for Govee, LIFX, and Bluetooth lights, with rooms, groups, schedules, and a Groq lighting assistant.",
 };
 
 export const viewport: Viewport = {
@@ -24,8 +26,18 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${outfit.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col bg-[var(--bg)] text-[var(--fg)]">
-        {children}
+      <body className="flex h-full flex-col bg-[var(--bg)] text-[var(--fg)]">
+        <ClerkProvider
+          appearance={{
+            variables: {
+              colorPrimary: "#16181d",
+              colorBackground: "#f4f5f7",
+              borderRadius: "16px",
+            },
+          }}
+        >
+          {children}
+        </ClerkProvider>
       </body>
     </html>
   );
