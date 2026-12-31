@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { LightFixture } from "./LightFixture";
+import { LevelSlider } from "./LevelSlider";
 import { rgbToHex } from "@/lib/govee-color";
 import { detectFixture, fixtureLabel, isGroupDevice } from "@/lib/home";
 import type { DeviceView } from "@/lib/types";
@@ -32,6 +33,17 @@ export function LightTile({
   );
   const fixture = detectFixture(device);
   const group = isGroupDevice(device);
+  const preview =
+    dragBrightness === null
+      ? device
+      : {
+          ...device,
+          state: {
+            ...device.state,
+            brightness: dragBrightness,
+            power: true,
+          },
+        };
 
   function commitBrightness(value: number) {
     setDragBrightness(null);
@@ -42,7 +54,7 @@ export function LightTile({
 
   return (
     <article
-      className={`liquid-glass light-tile rounded-[24px] p-3 transition ${
+      className={`liquid-glass light-tile flex flex-col rounded-[24px] p-3 transition ${
         selected ? "ring-2 ring-white/70" : ""
       }`}
       style={{
@@ -83,36 +95,33 @@ export function LightTile({
       <button
         type="button"
         onClick={onSelect}
-        className="mt-1 block w-full"
+        className="light-tile-body mt-1 block w-full"
         aria-label={`Open controls for ${device.deviceName}`}
       >
-        <LightFixture device={device} size={72} />
-        <div className="mt-1 flex items-center justify-between text-xs text-white/70">
-          <span>{device.state.online ? (device.state.power ? "On" : "Off") : "Offline"}</span>
+        <LightFixture device={preview} size={84} />
+        <div className="mt-1 flex w-full items-center justify-between text-xs text-white/70">
+          <span>
+            {device.state.online
+              ? preview.state.power
+                ? "On"
+                : "Off"
+              : "Offline"}
+          </span>
           <span className="tabular-nums">{brightness}%</span>
         </div>
       </button>
 
-      <label className="mt-2 block">
-        <span className="sr-only">Brightness for {device.deviceName}</span>
-        <input
-          className="slider"
-          type="range"
-          min={1}
-          max={100}
+      <div className="mt-auto pt-2">
+        <LevelSlider
           value={brightness}
+          color={hex}
           disabled={busy}
-          aria-label={`Brightness for ${device.deviceName}`}
-          onChange={(e) => setDragBrightness(Number(e.target.value))}
-          onMouseUp={(e) => commitBrightness(Number(e.currentTarget.value))}
-          onTouchEnd={(e) => commitBrightness(Number(e.currentTarget.value))}
-          onKeyUp={(e) => {
-            if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End") {
-              commitBrightness(Number(e.currentTarget.value));
-            }
-          }}
+          label={`Brightness for ${device.deviceName}`}
+          compact
+          onChange={setDragBrightness}
+          onCommit={commitBrightness}
         />
-      </label>
+      </div>
     </article>
   );
 }

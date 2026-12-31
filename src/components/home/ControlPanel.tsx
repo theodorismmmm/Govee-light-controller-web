@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ColorControls } from "@/components/dashboard/ColorControls";
+import { LevelSlider } from "./LevelSlider";
 import { LightFixture } from "./LightFixture";
 import { kelvinToRgb, rgbToHex } from "@/lib/govee-color";
 import { detectFixture, fixtureLabel, isGroupDevice } from "@/lib/home";
@@ -68,6 +69,13 @@ export function ControlPanel({
     device.state.color.b,
   );
   const fixture = detectFixture(device);
+  const preview =
+    dragBrightness === null
+      ? device
+      : {
+          ...device,
+          state: { ...device.state, brightness: dragBrightness, power: true },
+        };
 
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/45 p-0 sm:items-stretch sm:justify-end sm:p-4">
@@ -106,7 +114,7 @@ export function ControlPanel({
 
         <div className="relative min-h-0 flex-1 overflow-y-auto scroll-thin px-5 pb-6">
           <div className="mt-3 flex items-center gap-4">
-            <LightFixture device={device} size={88} />
+            <LightFixture device={preview} size={88} />
             <div className="flex-1 space-y-3">
               <button
                 type="button"
@@ -120,35 +128,23 @@ export function ControlPanel({
               >
                 {device.state.power ? "Turn off" : "Turn on"}
               </button>
-              <label className="block">
+              <div className="block">
                 <span className="mb-2 flex items-center justify-between text-xs text-white/60">
                   Brightness
                   <span className="tabular-nums">{brightness}%</span>
                 </span>
-                <input
-                  className="slider"
-                  type="range"
-                  min={1}
-                  max={100}
+                <LevelSlider
                   value={brightness}
+                  color={hex}
                   disabled={busy}
-                  onChange={(e) => setDragBrightness(Number(e.target.value))}
-                  onMouseUp={() => {
-                    if (dragBrightness !== null) onBrightness(dragBrightness);
+                  label={`Brightness for ${device.deviceName}`}
+                  onChange={setDragBrightness}
+                  onCommit={(value) => {
+                    onBrightness(value);
                     setDragBrightness(null);
-                  }}
-                  onTouchEnd={() => {
-                    if (dragBrightness !== null) onBrightness(dragBrightness);
-                    setDragBrightness(null);
-                  }}
-                  onKeyUp={(e) => {
-                    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-                      onBrightness(Number((e.target as HTMLInputElement).value));
-                      setDragBrightness(null);
-                    }
                   }}
                 />
-              </label>
+              </div>
             </div>
           </div>
 
@@ -170,7 +166,7 @@ export function ControlPanel({
           </label>
 
           {supportsColor ? (
-            <div className="mt-6">
+            <div className="mt-4">
               <ColorControls
                 color={device.state.color}
                 disabled={busy}
@@ -181,30 +177,27 @@ export function ControlPanel({
           ) : null}
 
           {supportsTem ? (
-            <div className="mt-6 space-y-4">
+            <div className="mt-4 space-y-3 pb-2">
               <div className="flex items-center justify-between text-xs text-white/60">
                 <span>Warm</span>
                 <span className="tabular-nums">{colorTem}K</span>
                 <span>Cool</span>
               </div>
-              <input
-                className="slider"
-                type="range"
+              <LevelSlider
+                value={colorTem}
                 min={2000}
                 max={9000}
                 step={100}
-                value={colorTem}
+                tone="temperature"
+                color={rgbToHex(
+                  kelvinToRgb(colorTem).r,
+                  kelvinToRgb(colorTem).g,
+                  kelvinToRgb(colorTem).b,
+                )}
                 disabled={busy}
-                onChange={(e) => setDragTem(Number(e.target.value))}
-                onMouseUp={() => {
-                  const value = dragTem ?? colorTem;
-                  onColorTem(value);
-                  onColor(kelvinToRgb(value));
-                  setWheelReset((n) => n + 1);
-                  setDragTem(null);
-                }}
-                onTouchEnd={() => {
-                  const value = dragTem ?? colorTem;
+                label="Color temperature"
+                onChange={setDragTem}
+                onCommit={(value) => {
                   onColorTem(value);
                   onColor(kelvinToRgb(value));
                   setWheelReset((n) => n + 1);
@@ -235,7 +228,7 @@ export function ControlPanel({
             </div>
           ) : null}
 
-          <div className="mt-6">
+          <div className="mt-4">
             <div className="mb-3 text-xs uppercase tracking-[0.14em] text-white/55">
               Scenes
             </div>

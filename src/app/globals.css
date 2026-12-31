@@ -28,6 +28,7 @@
 
 html {
   scroll-behavior: auto;
+  overscroll-behavior: none;
 }
 
 html,
@@ -35,14 +36,19 @@ body {
   height: 100%;
   height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
 }
 
 body {
+  position: fixed;
+  inset: 0;
+  width: 100%;
   margin: 0;
   background: var(--bg);
   color: var(--fg);
   font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   text-rendering: optimizeLegibility;
+  overscroll-behavior: none;
 }
 
 ::selection {
@@ -68,15 +74,18 @@ textarea {
 
 .home-shell {
   position: relative;
-  min-height: 100dvh;
-  overflow-x: hidden;
+  height: 100%;
+  max-height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
   color: white;
 }
 
 .page-fit {
-  height: 100dvh;
+  height: 100%;
   max-height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
 }
 
 .page-fit-inner {
@@ -154,15 +163,20 @@ textarea {
 }
 
 .liquid-glass.scroll-thin,
-.liquid-glass.overflow-y-auto {
+.liquid-glass.overflow-y-auto,
+.scroll-thin,
+.overflow-y-auto {
   overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .chip-row {
   display: flex;
   gap: 8px;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   padding-bottom: 2px;
   scrollbar-width: none;
 }
@@ -188,7 +202,7 @@ textarea {
   bottom: max(10px, env(safe-area-inset-bottom));
   z-index: 20;
   display: flex;
-  width: min(720px, calc(100% - 1.25rem));
+  width: min(860px, calc(100% - 1.25rem));
   transform: translateX(-50%);
   align-items: center;
   justify-content: space-between;
@@ -225,6 +239,7 @@ textarea {
 .dashboard-main {
   display: flex;
   min-height: 0;
+  flex: 1;
   flex-direction: column;
   overflow: hidden;
 }
@@ -241,6 +256,7 @@ textarea {
 
 .groups-layout,
 .assistant-layout,
+.advanced-layout,
 .schedules-layout {
   display: grid;
   min-height: 0;
@@ -251,7 +267,7 @@ textarea {
 
 .groups-create,
 .assistant-main,
-.assistant-key {
+.advanced-panel {
   display: flex;
   min-height: 0;
   flex-direction: column;
@@ -299,6 +315,19 @@ textarea {
   overflow: hidden;
 }
 
+.light-tile-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.light-tile .level-slider {
+  overflow: visible;
+}
+
 @media (min-width: 768px) {
   .tile-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -316,8 +345,9 @@ textarea {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .assistant-layout {
-    grid-template-columns: 1.4fr 0.7fr;
+  .assistant-layout,
+  .advanced-layout {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -329,7 +359,7 @@ textarea {
 
 @media (max-height: 820px) {
   .light-tile .fixture-glow {
-    transform: scale(0.86);
+    transform: scale(0.92);
   }
 
   .dashboard-shell {
@@ -341,6 +371,12 @@ textarea {
   .groups-layout {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(180px, auto) minmax(0, 1fr);
+  }
+
+  .home-dock .glass-chip {
+    min-height: 34px;
+    padding: 0 8px;
+    font-size: 12px;
   }
 }
 
@@ -387,6 +423,11 @@ textarea {
   color: rgba(255, 255, 255, 0.38);
 }
 
+.assistant-main textarea.glass-field {
+  height: auto;
+  min-height: 140px;
+}
+
 .power-orb {
   position: relative;
   display: inline-flex;
@@ -407,41 +448,108 @@ textarea {
   box-shadow: 0 0 18px rgba(255, 255, 255, 0.35);
 }
 
-.slider {
-  -webkit-appearance: none;
-  appearance: none;
+.level-slider {
+  position: relative;
+  display: block;
   width: 100%;
-  height: 8px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.18);
+  height: 36px;
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
   outline: none;
 }
 
-.light-tile .slider {
-  height: 28px;
-  background:
-    linear-gradient(rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.18)) center / 100% 8px no-repeat;
+.level-slider.is-compact {
+  height: 30px;
 }
 
-.slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: #fff;
-  border: 0;
-  cursor: pointer;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+.level-slider[data-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
-.slider::-moz-range-thumb {
-  width: 22px;
-  height: 22px;
+.level-slider-track,
+.level-slider-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 10px;
+  border-radius: 999px;
+  transform: translateY(-50%);
+}
+
+.level-slider-track {
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+
+.level-slider-fill {
+  right: auto;
+  width: var(--slider-fill, 0%);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--slider-color, #fff) 55%, white),
+    var(--slider-color, #fff)
+  );
+  box-shadow: 0 0 16px color-mix(in srgb, var(--slider-color, #fff) 45%, transparent);
+}
+
+.level-slider[data-tone="temperature"] .level-slider-track {
+  background: linear-gradient(90deg, #ffb15a, #fff4df 48%, #9ec8ff);
+}
+
+.level-slider[data-tone="temperature"] .level-slider-fill {
+  background: transparent;
+  box-shadow: none;
+}
+
+.level-slider-thumb {
+  position: absolute;
+  top: 50%;
+  left: clamp(12px, var(--slider-fill, 0%), calc(100% - 12px));
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: #fff;
-  border: 0;
-  cursor: pointer;
+  border: 2px solid color-mix(in srgb, var(--slider-color, #fff) 70%, white);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+  transform: translate(-50%, -50%);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.level-slider.is-active .level-slider-thumb,
+.level-slider:focus-visible .level-slider-thumb {
+  transform: translate(-50%, -50%) scale(1.16);
+  box-shadow:
+    0 0 0 6px color-mix(in srgb, var(--slider-color, #fff) 28%, transparent),
+    0 8px 18px rgba(0, 0, 0, 0.38);
+}
+
+.level-slider-value {
+  position: absolute;
+  top: -2px;
+  left: var(--slider-fill, 0%);
+  transform: translate(-50%, -100%);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(12, 14, 18, 0.82);
+  color: white;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+
+.level-slider.is-active .level-slider-value,
+.level-slider:focus-visible .level-slider-value {
+  opacity: 1;
+}
+
+.level-slider:focus-visible {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
 }
 
 .color-wheel-grid {
@@ -461,8 +569,10 @@ textarea {
 }
 
 .fixture-glow {
-  filter: drop-shadow(0 0 16px var(--glow, transparent));
-  transition: filter 0.35s ease, opacity 0.35s ease;
+  filter: drop-shadow(
+    0 0 calc(10px + (18px * var(--glow-strength, 0))) var(--glow, transparent)
+  );
+  transition: filter 0.18s ease, opacity 0.18s ease;
 }
 
 @keyframes sheet-up {
@@ -480,7 +590,9 @@ textarea {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-sheet,
-  .fixture-glow {
+  .fixture-glow,
+  .level-slider-thumb,
+  .level-slider-value {
     animation: none;
     transition: none;
   }

@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useMemo, useState } from "react";
+import { LevelSlider } from "@/components/home/LevelSlider";
 import { PRESETS } from "@/lib/presets";
 import type { DeviceView, Schedule, ScheduleAction } from "@/lib/types";
 import { deviceKey } from "@/lib/types";
@@ -225,14 +226,13 @@ export function SchedulesPanel({ devices, schedules, onChange }: Props) {
               ) : null}
               {actionKind === "brightness" ? (
                 <div className="flex items-center gap-4">
-                  <input
-                    className="slider"
-                    type="range"
-                    min={1}
-                    max={100}
-                    value={brightness}
-                    onChange={(e) => setBrightness(Number(e.target.value))}
-                  />
+                  <div className="min-w-0 flex-1">
+                    <LevelSlider
+                      value={brightness}
+                      label="Schedule brightness"
+                      onChange={setBrightness}
+                    />
+                  </div>
                   <span className="w-12 tabular-nums text-sm">{brightness}%</span>
                 </div>
               ) : null}

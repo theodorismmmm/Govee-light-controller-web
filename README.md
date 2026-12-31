@@ -17,7 +17,7 @@ A professional smart lighting panel for Govee and LIFX, with optional Bluetooth 
 
 ## Groq assistant
 
-Open the **AI** tab, save a Groq API key, then ask for scenes such as “warm evening across the home” or “candle flicker in the bedroom.” You can also set `GROQ_API_KEY` on the server.
+Open the **AI** tab and ask for scenes such as “warm evening across the home” or “candle flicker in the bedroom.” Save a local Groq API key on the **Advanced** tab, or set `GROQ_API_KEY` on the server. The assistant uses Groq GPT-OSS.
 
 ## Clerk
 
