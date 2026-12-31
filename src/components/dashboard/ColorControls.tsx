@@ -41,17 +41,15 @@ export function ColorControls({
   const wheelKey = `${resetToken}-${localToken}`;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--fg-dim)]">
-            Color wheel
+          <div className="text-xs uppercase tracking-[0.14em] text-white/55">
+            Color
           </div>
-          <p className="mt-1 text-sm text-[var(--fg-muted)]">
-            Drag to set hue and saturation
-          </p>
+          <p className="mt-1 text-sm text-white/65">Tap a swatch or drag the wheel</p>
         </div>
-        <label className="relative h-11 w-11 overflow-hidden rounded-full border border-white/20">
+        <label className="relative h-11 w-11 overflow-hidden rounded-full border border-white/25">
           <span className="absolute inset-0" style={{ background: hex }} />
           <input
             type="color"
@@ -67,42 +65,37 @@ export function ColorControls({
         </label>
       </div>
 
+      <div className="color-wheel-grid">
+        {SWATCHES.map((swatch) => {
+          const active = swatch.toLowerCase() === hex.toLowerCase();
+          return (
+            <button
+              key={swatch}
+              type="button"
+              disabled={disabled}
+              aria-label={`Set color ${swatch}`}
+              onClick={() => {
+                onChange(hexToRgb(swatch));
+                setLocalToken((n) => n + 1);
+              }}
+              className={`aspect-square rounded-full border transition ${
+                active
+                  ? "scale-110 border-white"
+                  : "border-white/20 hover:border-white/50"
+              } disabled:opacity-40`}
+              style={{ background: swatch }}
+            />
+          );
+        })}
+      </div>
+
       <ColorWheel
         key={wheelKey}
         color={color}
         onChange={onChange}
         disabled={disabled}
-        size={268}
+        size={228}
       />
-
-      <div>
-        <div className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-[var(--fg-dim)]">
-          Quick colors
-        </div>
-        <div className="color-wheel-grid">
-          {SWATCHES.map((swatch) => {
-            const active = swatch.toLowerCase() === hex.toLowerCase();
-            return (
-              <button
-                key={swatch}
-                type="button"
-                disabled={disabled}
-                aria-label={`Set color ${swatch}`}
-                onClick={() => {
-                  onChange(hexToRgb(swatch));
-                  setLocalToken((n) => n + 1);
-                }}
-                className={`aspect-square rounded-full border transition ${
-                  active
-                    ? "scale-110 border-white"
-                    : "border-white/20 hover:border-white/50"
-                } disabled:opacity-40`}
-                style={{ background: swatch }}
-              />
-            );
-          })}
-        </div>
-      </div>
     </div>
   );
 }

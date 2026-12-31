@@ -10,12 +10,15 @@ import {
   type BleSupport,
 } from "@/lib/ble/support";
 import { PROVIDERS, type ProviderId } from "@/lib/providers/types";
+import { HomeBackground } from "@/components/home/HomeBackground";
+import { DEFAULT_HOME_PREFS } from "@/lib/home";
 import {
   STORAGE_EVENT,
   connectedProviders,
   enableDemoMode,
   getApiKey,
   getBleDevices,
+  getHomePrefs,
   hasAnyConnection,
   setApiKey,
   upsertBleDevice,
@@ -90,10 +93,11 @@ export default function ConnectPage() {
   const [key, setKey] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [adding] = useState(() => {
-    if (typeof window === "undefined") return false;
-    return new URLSearchParams(window.location.search).get("add") === "1";
-  });
+  const adding = useSyncExternalStore(
+    subscribeStorage,
+    () => new URLSearchParams(window.location.search).get("add") === "1",
+    () => false,
+  );
 
   const hasSession = useSyncExternalStore(
     subscribeStorage,
@@ -119,6 +123,12 @@ export default function ConnectPage() {
     () => getBleDevices().length,
     () => 0,
   );
+  const prefsJson = useSyncExternalStore(
+    subscribeStorage,
+    () => JSON.stringify(getHomePrefs()),
+    () => JSON.stringify(DEFAULT_HOME_PREFS),
+  );
+  const prefs = JSON.parse(prefsJson) as ReturnType<typeof getHomePrefs>;
 
   useEffect(() => {
     if (hasSession && !adding) {
@@ -182,161 +192,153 @@ export default function ConnectPage() {
   }
 
   return (
-    <div className="relative min-h-screen overflow-hidden">
-      <div className="pointer-events-none absolute inset-0">
-        <div className="beam absolute left-[10%] top-[-20%]" />
-        <div className="grain" />
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              "radial-gradient(ellipse 60% 40% at 50% 0%, rgba(255,255,255,0.08), transparent 55%)",
-          }}
-        />
-      </div>
+    <div className="home-shell">
+      <HomeBackground
+        backgroundId={prefs.backgroundId}
+        customBackground={prefs.customBackground}
+      />
 
-      <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-lg flex-col justify-center px-6 py-16">
-        <Link
-          href={hasSession ? "/dashboard" : "/"}
-          className="mb-10 text-sm text-[var(--fg-dim)] transition hover:text-white"
-        >
-          {hasSession ? "Back to dashboard" : "Back to OpenLights"}
-        </Link>
+      <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center px-5 py-10">
+        <div className="liquid-glass liquid-glass-strong rounded-[32px] p-6 sm:p-7">
+          <Link
+            href={hasSession ? "/dashboard" : "/"}
+            className="text-sm text-white/60 transition hover:text-white"
+          >
+            {hasSession ? "Back to home" : "Back to OpenLights"}
+          </Link>
 
-        <h1 className="font-[family-name:var(--font-syne)] text-4xl font-bold tracking-tight">
-          {adding ? "Add provider" : "Connect lights"}
-        </h1>
-        <p className="mt-3 text-[var(--fg-muted)]">
-          Link a cloud API or pair nearby lights over Bluetooth. Credentials and
-          BLE pairings stay in this browser.
-        </p>
+          <h1 className="mt-5 text-3xl font-semibold tracking-tight">
+            {adding ? "Add provider" : "Connect lights"}
+          </h1>
+          <p className="mt-3 text-white/70">
+            Link a cloud API or pair nearby lights over Bluetooth. Credentials and
+            BLE pairings stay in this browser.
+          </p>
 
-        <div
-          role="tablist"
-          aria-label="Light provider"
-          className="mt-10 grid grid-cols-3 gap-2 rounded-2xl border border-white/10 bg-black/30 p-1"
-        >
-          {PROVIDERS.map((item) => {
-            const selected = provider === item.id;
-            const already =
-              linked.includes(item.id) ||
-              (item.id === "ble"
-                ? bleCount > 0
-                : Boolean(getApiKey(item.id)));
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onClick={() => {
-                  setProvider(item.id);
-                  setKey("");
-                  setError(null);
-                }}
-                className={`rounded-xl px-2 py-3 text-left transition sm:px-3 ${
-                  selected
-                    ? "bg-white text-black"
-                    : "text-[var(--fg-muted)] hover:text-white"
-                }`}
-              >
-                <span className="block text-sm font-semibold">{item.name}</span>
-                <span
-                  className={`mt-1 block text-[11px] ${
-                    selected ? "text-black/60" : "text-[var(--fg-dim)]"
-                  }`}
+          <div
+            role="tablist"
+            aria-label="Light provider"
+            className="mt-8 grid grid-cols-3 gap-2"
+          >
+            {PROVIDERS.map((item) => {
+              const selected = provider === item.id;
+              const already =
+                linked.includes(item.id) ||
+                (item.id === "ble"
+                  ? bleCount > 0
+                  : Boolean(getApiKey(item.id)));
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => {
+                    setProvider(item.id);
+                    setKey("");
+                    setError(null);
+                  }}
+                  className="glass-chip h-auto flex-col items-start px-3 py-3 text-left"
+                  data-active={selected}
                 >
-                  {already
-                    ? item.id === "ble"
-                      ? `${bleCount} paired`
-                      : "Already linked"
-                    : item.shortName}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <p className="mt-5 text-sm leading-relaxed text-[var(--fg-muted)]">
-          {active.description}
-        </p>
-
-        {isBle ? (
-          <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-4">
-            <div className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--fg-dim)]">
-              Browser check
-            </div>
-            <p className="mt-2 text-sm font-medium text-white">
-              {bleSupport.label}
-            </p>
-            <p className="mt-1 text-sm leading-relaxed text-[var(--fg-muted)]">
-              {bleSupport.detail}
-            </p>
-            {bleSupport.status === "needs-bluefy" ? (
-              <a
-                href={BLUEFY_APP_STORE_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-4 inline-flex h-11 items-center justify-center rounded-full border border-white/20 px-5 text-sm font-medium text-white transition hover:border-white/40"
-              >
-                Get Bluefy
-              </a>
-            ) : null}
+                  <span className="block text-sm font-semibold">{item.name}</span>
+                  <span
+                    className={`mt-1 block text-[11px] ${
+                      selected ? "text-black/60" : "text-white/50"
+                    }`}
+                  >
+                    {already
+                      ? item.id === "ble"
+                        ? `${bleCount} paired`
+                        : "Already linked"
+                      : item.shortName}
+                  </span>
+                </button>
+              );
+            })}
           </div>
-        ) : null}
 
-        <form onSubmit={onSubmit} className="mt-8 space-y-5">
-          {!isBle ? (
-            <label className="block">
-              <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-[var(--fg-dim)]">
-                {active.credentialLabel}
-              </span>
-              <input
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-                placeholder={active.credentialHint}
-                className="h-14 w-full rounded-2xl border border-white/15 bg-white/[0.04] px-4 text-white outline-none transition placeholder:text-white/25 focus:border-white/40 focus:bg-white/[0.06]"
-              />
-            </label>
+          <p className="mt-5 text-sm leading-relaxed text-white/70">
+            {active.description}
+          </p>
+
+          {isBle ? (
+            <div className="mt-6 rounded-2xl border border-white/12 bg-white/8 px-4 py-4">
+              <div className="text-xs uppercase tracking-[0.14em] text-white/55">
+                Browser check
+              </div>
+              <p className="mt-2 text-sm font-medium text-white">
+                {bleSupport.label}
+              </p>
+              <p className="mt-1 text-sm leading-relaxed text-white/70">
+                {bleSupport.detail}
+              </p>
+              {bleSupport.status === "needs-bluefy" ? (
+                <a
+                  href={BLUEFY_APP_STORE_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="glass-chip mt-4"
+                >
+                  Get Bluefy
+                </a>
+              ) : null}
+            </div>
           ) : null}
 
-          {error ? (
-            <p className="text-sm text-white/80" role="alert">
-              {error}
-            </p>
-          ) : null}
+          <form onSubmit={onSubmit} className="mt-8 space-y-5">
+            {!isBle ? (
+              <label className="block">
+                <span className="mb-2 block text-xs uppercase tracking-[0.14em] text-white/55">
+                  {active.credentialLabel}
+                </span>
+                <input
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={key}
+                  onChange={(e) => setKey(e.target.value)}
+                  placeholder={active.credentialHint}
+                  className="glass-field h-14"
+                />
+              </label>
+            ) : null}
 
-          <button
-            type="submit"
-            disabled={
-              loading || (isBle && bleSupport.status !== "ready")
-            }
-            className="flex h-14 w-full items-center justify-center rounded-full bg-white text-base font-semibold text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-70"
-          >
-            {loading
-              ? isBle
-                ? "Pairing…"
-                : "Verifying…"
-              : isBle
-                ? bleCount > 0
-                  ? "Pair another light"
-                  : "Pair nearby light"
-                : `Continue with ${active.name}`}
-          </button>
-        </form>
+            {error ? (
+              <p className="text-sm text-white/80" role="alert">
+                {error}
+              </p>
+            ) : null}
 
-        <div className="mt-8 border-t border-white/10 pt-8">
-          <p className="text-sm text-[var(--fg-muted)]">{active.docsHint}</p>
-          <button
-            type="button"
-            onClick={onDemo}
-            className="mt-5 text-sm font-medium text-white underline-offset-4 hover:underline"
-          >
-            Explore with sample lights
-          </button>
+            <button
+              type="submit"
+              disabled={
+                loading || (isBle && bleSupport.status !== "ready")
+              }
+              className="flex h-14 w-full items-center justify-center rounded-full bg-white text-base font-semibold text-black disabled:cursor-not-allowed disabled:opacity-70"
+            >
+              {loading
+                ? isBle
+                  ? "Pairing…"
+                  : "Verifying…"
+                : isBle
+                  ? bleCount > 0
+                    ? "Pair another light"
+                    : "Pair nearby light"
+                  : `Continue with ${active.name}`}
+            </button>
+          </form>
+
+          <div className="mt-8 border-t border-white/12 pt-6">
+            <p className="text-sm text-white/65">{active.docsHint}</p>
+            <button
+              type="button"
+              onClick={onDemo}
+              className="mt-5 text-sm font-medium text-white underline-offset-4 hover:underline"
+            >
+              Explore with sample lights
+            </button>
+          </div>
         </div>
       </div>
     </div>

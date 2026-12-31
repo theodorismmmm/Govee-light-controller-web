@@ -91,44 +91,52 @@ export function SchedulesPanel({ devices, schedules, onChange }: Props) {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+    <div className="grid gap-4 pb-8 lg:grid-cols-[1.1fr_0.9fr]">
       <form
         onSubmit={onSubmit}
-        className="rounded-2xl border border-white/10 bg-[var(--bg-elevated)] p-5 md:p-6"
+        className="liquid-glass liquid-glass-strong rounded-[28px] p-5 md:p-6"
       >
-        <h2 className="font-[family-name:var(--font-syne)] text-2xl font-bold tracking-tight">
-          New schedule
-        </h2>
-        <p className="mt-2 text-sm text-[var(--fg-muted)]">
-          Schedules run in this browser while OpenLights is open.
-        </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-2xl font-semibold tracking-tight">New schedule</h2>
+            <p className="mt-2 text-sm text-white/65">
+              Schedules run in this browser while OpenLights is open.
+            </p>
+          </div>
+          <button
+            type="submit"
+            className="h-11 rounded-full bg-white px-5 text-sm font-semibold text-black"
+          >
+            Add schedule
+          </button>
+        </div>
 
         <div className="mt-6 space-y-5">
           <label className="block">
-            <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-[var(--fg-dim)]">
+            <span className="mb-2 block text-xs uppercase tracking-[0.14em] text-white/55">
               Name
             </span>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="h-12 w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 outline-none focus:border-white/40"
+              className="glass-field"
             />
           </label>
 
           <label className="block">
-            <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-[var(--fg-dim)]">
+            <span className="mb-2 block text-xs uppercase tracking-[0.14em] text-white/55">
               Time
             </span>
             <input
               type="time"
               value={time}
               onChange={(e) => setTime(e.target.value)}
-              className="h-12 w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 outline-none focus:border-white/40"
+              className="glass-field"
             />
           </label>
 
           <div>
-            <div className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-[var(--fg-dim)]">
+            <div className="mb-2 text-xs uppercase tracking-[0.14em] text-white/55">
               Days
             </div>
             <div className="flex flex-wrap gap-2">
@@ -139,11 +147,8 @@ export function SchedulesPanel({ devices, schedules, onChange }: Props) {
                     key={label}
                     type="button"
                     onClick={() => toggleDay(index)}
-                    className={`h-10 min-w-12 rounded-full px-3 text-sm transition ${
-                      active
-                        ? "bg-white text-black"
-                        : "border border-white/15 text-[var(--fg-muted)] hover:border-white/35"
-                    }`}
+                    className="glass-chip"
+                    data-active={active}
                   >
                     {label}
                   </button>
@@ -153,18 +158,15 @@ export function SchedulesPanel({ devices, schedules, onChange }: Props) {
           </div>
 
           <div>
-            <div className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-[var(--fg-dim)]">
+            <div className="mb-2 text-xs uppercase tracking-[0.14em] text-white/55">
               Lights
             </div>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => setDeviceKeys([])}
-                className={`h-10 rounded-full px-4 text-sm transition ${
-                  deviceKeys.length === 0
-                    ? "bg-white text-black"
-                    : "border border-white/15 text-[var(--fg-muted)]"
-                }`}
+                className="glass-chip"
+                data-active={deviceKeys.length === 0}
               >
                 All lights
               </button>
@@ -176,11 +178,8 @@ export function SchedulesPanel({ devices, schedules, onChange }: Props) {
                     key={key}
                     type="button"
                     onClick={() => toggleDevice(key)}
-                    className={`h-10 rounded-full px-4 text-sm transition ${
-                      active
-                        ? "bg-white text-black"
-                        : "border border-white/15 text-[var(--fg-muted)]"
-                    }`}
+                    className="glass-chip"
+                    data-active={active}
                   >
                     {device.deviceName || device.sku}
                   </button>
@@ -190,7 +189,7 @@ export function SchedulesPanel({ devices, schedules, onChange }: Props) {
           </div>
 
           <div>
-            <div className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-[var(--fg-dim)]">
+            <div className="mb-2 text-xs uppercase tracking-[0.14em] text-white/55">
               Action
             </div>
             <div className="flex flex-wrap gap-2">
@@ -206,11 +205,8 @@ export function SchedulesPanel({ devices, schedules, onChange }: Props) {
                   key={kind}
                   type="button"
                   onClick={() => setActionKind(kind)}
-                  className={`h-10 rounded-full px-4 text-sm transition ${
-                    actionKind === kind
-                      ? "bg-white text-black"
-                      : "border border-white/15 text-[var(--fg-muted)]"
-                  }`}
+                  className="glass-chip"
+                  data-active={actionKind === kind}
                 >
                   {label}
                 </button>
@@ -222,7 +218,7 @@ export function SchedulesPanel({ devices, schedules, onChange }: Props) {
                 <button
                   type="button"
                   onClick={() => setPowerOn((v) => !v)}
-                  className="h-11 rounded-full border border-white/15 px-5 text-sm"
+                  className="glass-chip"
                 >
                   {powerOn ? "Turn lights on" : "Turn lights off"}
                 </button>
@@ -252,10 +248,10 @@ export function SchedulesPanel({ devices, schedules, onChange }: Props) {
                 <select
                   value={presetId}
                   onChange={(e) => setPresetId(e.target.value)}
-                  className="h-11 rounded-xl border border-white/15 bg-[var(--bg)] px-3"
+                  className="glass-field"
                 >
                   {PRESETS.map((p) => (
-                    <option key={p.id} value={p.id}>
+                    <option key={p.id} value={p.id} className="text-black">
                       {p.name}
                     </option>
                   ))}
@@ -264,38 +260,32 @@ export function SchedulesPanel({ devices, schedules, onChange }: Props) {
             </div>
           </div>
 
-          <button
-            type="submit"
-            className="h-12 w-full rounded-full bg-white font-semibold text-black transition hover:bg-zinc-200"
-          >
-            Add schedule
-          </button>
         </div>
       </form>
 
-      <div className="rounded-2xl border border-white/10 bg-[var(--bg-elevated)] p-5 md:p-6">
-        <h2 className="font-[family-name:var(--font-syne)] text-2xl font-bold tracking-tight">
+      <div className="liquid-glass liquid-glass-strong rounded-[28px] p-5 md:p-6">
+        <h2 className="text-2xl font-semibold tracking-tight">
           Active schedules
         </h2>
         <div className="mt-6 space-y-3">
           {schedules.length === 0 ? (
-            <p className="text-sm text-[var(--fg-muted)]">
+            <p className="text-sm text-white/65">
               No schedules yet. Create one to automate your lights.
             </p>
           ) : (
             schedules.map((schedule) => (
               <div
                 key={schedule.id}
-                className="rounded-xl border border-white/10 bg-white/[0.03] p-4"
+                className="rounded-2xl border border-white/12 bg-white/8 p-4"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="font-medium">{schedule.name}</div>
-                    <div className="mt-1 text-sm text-[var(--fg-muted)]">
+                    <div className="mt-1 text-sm text-white/65">
                       {schedule.time} ·{" "}
                       {schedule.days.map((d) => DAY_LABELS[d]).join(" ")}
                     </div>
-                    <div className="mt-1 text-xs text-[var(--fg-dim)]">
+                    <div className="mt-1 text-xs text-white/50">
                       {describeAction(schedule.action)} ·{" "}
                       {schedule.deviceKeys.length === allKeys.length ||
                       schedule.deviceKeys.length === 0
@@ -315,11 +305,8 @@ export function SchedulesPanel({ devices, schedules, onChange }: Props) {
                           ),
                         )
                       }
-                      className={`h-9 rounded-full px-3 text-xs font-semibold ${
-                        schedule.enabled
-                          ? "bg-white text-black"
-                          : "border border-white/15 text-[var(--fg-muted)]"
-                      }`}
+                      className="glass-chip"
+                      data-active={schedule.enabled}
                     >
                       {schedule.enabled ? "On" : "Off"}
                     </button>
@@ -328,7 +315,7 @@ export function SchedulesPanel({ devices, schedules, onChange }: Props) {
                       onClick={() =>
                         onChange(schedules.filter((s) => s.id !== schedule.id))
                       }
-                      className="h-9 rounded-full border border-white/15 px-3 text-xs text-[var(--fg-muted)] hover:border-white/35"
+                      className="glass-chip"
                     >
                       Remove
                     </button>

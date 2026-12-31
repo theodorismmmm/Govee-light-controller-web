@@ -1,3 +1,4 @@
+import { detectFixture, fixtureLabel } from "./home";
 import type { DeviceView, GoveeDevice } from "./types";
 import { deviceKey } from "./types";
 
@@ -71,7 +72,7 @@ export function buildSyntheticModelGroups(
       provider: lead.provider ?? "govee",
       sku,
       device: `model-group:${lead.provider ?? "govee"}:${sku}`,
-      deviceName: `Same model · ${sku}`,
+      deviceName: modelGroupName(members),
       type: "openlights.types.model_group",
       capabilities: lead.capabilities,
       state: {
@@ -90,6 +91,13 @@ export function buildSyntheticModelGroups(
     });
   }
   return groups;
+}
+
+function modelGroupName(members: DeviceView[]): string {
+  const kinds = new Set(members.map((member) => detectFixture(member)));
+  if (kinds.size !== 1) return `${members[0].sku} lights`;
+  const label = fixtureLabel([...kinds][0]);
+  return label.endsWith("s") ? label : `${label}s`;
 }
 
 export function annotateDevice(device: DeviceView): DeviceView {
