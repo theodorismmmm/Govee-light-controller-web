@@ -71,7 +71,7 @@ export function buildSyntheticModelGroups(
       provider: lead.provider ?? "govee",
       sku,
       device: `model-group:${lead.provider ?? "govee"}:${sku}`,
-      deviceName: `Same model · ${sku}`,
+      deviceName: `${sku} lights`,
       type: "openlights.types.model_group",
       capabilities: lead.capabilities,
       state: {

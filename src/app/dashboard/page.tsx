@@ -9,12 +9,25 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { DeviceCard } from "@/components/dashboard/DeviceCard";
-import { DeviceDetail } from "@/components/dashboard/DeviceDetail";
+import { BackgroundPicker } from "@/components/home/BackgroundPicker";
+import { ControlPanel } from "@/components/home/ControlPanel";
+import { HomeBackground } from "@/components/home/HomeBackground";
+import { LightTile } from "@/components/home/LightTile";
 import { SchedulesPanel } from "@/components/dashboard/SchedulesPanel";
 import { useScheduleRunner } from "@/hooks/useScheduleRunner";
-import { rgbToHex } from "@/lib/govee-color";
+import { CUSTOM_BACKGROUND_ID } from "@/lib/backgrounds";
 import { controlTargets } from "@/lib/groups";
+import {
+  DEFAULT_HOME_PREFS,
+  greetingForHour,
+  groupDevicesByRoom,
+  inferGroupMembers,
+  isGroupDevice,
+  isPhysicalLight,
+  refreshGroupStates,
+  roomForDevice,
+  roomForDeviceInHome,
+} from "@/lib/home";
 import {
   deviceKey,
   fetchDevices,
@@ -23,7 +36,7 @@ import {
   setColorTemperature,
   setPower,
 } from "@/lib/lights-client";
-import { getPreset } from "@/lib/presets";
+import { getPreset, PRESETS } from "@/lib/presets";
 import { PROVIDERS, type ProviderId } from "@/lib/providers/types";
 import {
   disconnectAllBle,
@@ -34,15 +47,16 @@ import {
   clearSession,
   connectedProviders,
   getBleDevices,
+  getHomePrefs,
   getSchedules,
   hasAnyConnection,
   isDemoMode,
+  patchHomePrefs,
   saveSchedules,
 } from "@/lib/storage";
 import type { DeviceView, Schedule } from "@/lib/types";
 
-type Tab = "overview" | "schedules";
-type Filter = "all" | ProviderId | "groups";
+type Tab = "home" | "schedules";
 
 function subscribeStorage(onStoreChange: () => void) {
   window.addEventListener("storage", onStoreChange);
@@ -69,15 +83,12 @@ function getProvidersSnapshot() {
   return connectedProviders().join(",");
 }
 
-function kindLabel(device: DeviceView): string {
-  if (
-    device.kind === "sameModeGroup" ||
-    device.kind === "baseGroup" ||
-    device.kind === "modelGroup"
-  ) {
-    return "groups";
-  }
-  return "lights";
+function getHomePrefsSnapshot() {
+  return JSON.stringify(getHomePrefs());
+}
+
+function getHomePrefsServerSnapshot() {
+  return JSON.stringify(DEFAULT_HOME_PREFS);
 }
 
 export default function DashboardPage() {
@@ -102,18 +113,23 @@ export default function DashboardPage() {
     getProvidersSnapshot,
     () => "",
   );
+  const prefsJson = useSyncExternalStore(
+    subscribeStorage,
+    getHomePrefsSnapshot,
+    getHomePrefsServerSnapshot,
+  );
   const storedSchedules = useMemo(
     () => JSON.parse(schedulesJson) as Schedule[],
     [schedulesJson],
   );
+  const prefs = useMemo(() => JSON.parse(prefsJson) as ReturnType<typeof getHomePrefs>, [prefsJson]);
   const linkedProviders = useMemo(
-    () =>
-      (providersCsv ? providersCsv.split(",") : []) as ProviderId[],
+    () => (providersCsv ? providersCsv.split(",") : []) as ProviderId[],
     [providersCsv],
   );
 
-  const [tab, setTab] = useState<Tab>("overview");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [tab, setTab] = useState<Tab>("home");
+  const [roomFilter, setRoomFilter] = useState<string>("all");
   const [devices, setDevices] = useState<DeviceView[]>([]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -124,48 +140,42 @@ export default function DashboardPage() {
   );
   const schedules = scheduleOverride ?? storedSchedules;
   const [status, setStatus] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [now, setNow] = useState<Date | null>(null);
+  const [editingName, setEditingName] = useState(false);
+  const [homeNameDraft, setHomeNameDraft] = useState(prefs.homeName);
+  const [fullscreen, setFullscreen] = useState(false);
 
   const selected = useMemo(
     () => devices.find((d) => deviceKey(d) === selectedKey) ?? null,
     [devices, selectedKey],
   );
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return devices.filter((d) => {
-      if (filter === "groups") {
-        if (kindLabel(d) !== "groups") return false;
-      } else if (filter !== "all") {
-        if ((d.provider ?? "govee") !== filter) return false;
-        if (kindLabel(d) === "groups" && d.kind === "modelGroup") {
-          // keep model groups for that provider
-        }
-      }
-      if (!q) return true;
-      return (
-        d.deviceName.toLowerCase().includes(q) ||
-        d.sku.toLowerCase().includes(q) ||
-        (d.provider ?? "").toLowerCase().includes(q)
-      );
-    });
-  }, [devices, filter, query]);
+  const physical = useMemo(
+    () => devices.filter(isPhysicalLight),
+    [devices],
+  );
+  const litCount = physical.filter((d) => d.state.power).length;
 
-  const litCount = devices.filter(
-    (d) => d.kind === "device" && d.state.power,
-  ).length;
-  const lightCount = devices.filter((d) => d.kind === "device" || !d.kind)
-    .length;
+  const rooms = useMemo(
+    () => groupDevicesByRoom(devices, prefs.rooms),
+    [devices, prefs.rooms],
+  );
+
+  const visibleRooms = useMemo(() => {
+    if (roomFilter === "all") return rooms;
+    return rooms.filter((item) => item.room === roomFilter);
+  }, [rooms, roomFilter]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const list = await fetchDevices();
+      const list = refreshGroupStates(await fetchDevices(), getHomePrefs().rooms);
       setDevices(list);
       setSelectedKey((prev) => {
         if (prev && list.some((d) => deviceKey(d) === prev)) return prev;
-        return list[0] ? deviceKey(list[0]) : null;
+        return null;
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load devices");
@@ -192,6 +202,23 @@ export default function DashboardPage() {
       cancelled = true;
     };
   }, [hasSession, router, refresh]);
+
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    queueMicrotask(tick);
+    const id = window.setInterval(tick, 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    const sync = () => setFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [tab]);
 
   useEffect(() => {
     return subscribeBle(() => {
@@ -221,12 +248,30 @@ export default function DashboardPage() {
   ) {
     const keySet = new Set(keys);
     setDevices((prev) =>
-      prev.map((d) => (keySet.has(deviceKey(d)) ? patch(d) : d)),
+      refreshGroupStates(
+        prev.map((d) => (keySet.has(deviceKey(d)) ? patch(d) : d)),
+        prefs.rooms,
+      ),
     );
   }
 
   function targetsFor(device: DeviceView): DeviceView[] {
+    if (device.kind === "sameModeGroup" || device.kind === "baseGroup") {
+      return [device];
+    }
     return controlTargets(device, devices);
+  }
+
+  function uiKeysFor(device: DeviceView): string[] {
+    const keys = [deviceKey(device), ...targetsFor(device).map((t) => deviceKey(t))];
+    if (isGroupDevice(device)) {
+      keys.push(
+        ...inferGroupMembers(device, devices, prefs.rooms).map((member) =>
+          deviceKey(member),
+        ),
+      );
+    }
+    return [...new Set(keys)];
   }
 
   async function withBusy(fn: () => Promise<void>) {
@@ -248,7 +293,7 @@ export default function DashboardPage() {
     patch: (device: DeviceView) => DeviceView,
   ) {
     const targets = targetsFor(source);
-    const keys = [deviceKey(source), ...targets.map((t) => deviceKey(t))];
+    const keys = uiKeysFor(source);
     patchDevices(keys, patch);
     await withBusy(async () => {
       const results = await Promise.allSettled(targets.map((t) => run(t)));
@@ -271,10 +316,80 @@ export default function DashboardPage() {
     );
   }
 
-  async function handleBrightness(value: number) {
-    if (!selected) return;
+  async function applyToMany(
+    targets: DeviceView[],
+    run: (target: DeviceView) => Promise<void>,
+    patch: (device: DeviceView) => DeviceView,
+  ) {
+    const keys = targets.map((t) => deviceKey(t));
+    patchDevices(keys, patch);
+    await withBusy(async () => {
+      const results = await Promise.allSettled(targets.map((t) => run(t)));
+      const failed = results.find((r) => r.status === "rejected");
+      if (failed && failed.status === "rejected") {
+        throw failed.reason instanceof Error
+          ? failed.reason
+          : new Error("Could not update every light");
+      }
+    });
+  }
+
+  function lightsInScope(): DeviceView[] {
+    if (roomFilter === "all") return physical;
+    return physical.filter((d) => roomForDevice(d, prefs.rooms) === roomFilter);
+  }
+
+  async function setAllPower(on: boolean) {
+    const targets = lightsInScope();
+    await applyToMany(
+      targets,
+      (target) =>
+        setPower(target.sku, target.device, on, target.provider ?? "govee"),
+      (d) => ({ ...d, state: { ...d.state, power: on } }),
+    );
+  }
+
+  async function applyHomePreset(presetId: string) {
+    const preset = getPreset(presetId);
+    if (!preset) return;
+    const targets = lightsInScope();
+    await applyToMany(
+      targets,
+      async (target) => {
+        const provider = target.provider ?? "govee";
+        await setPower(target.sku, target.device, true, provider);
+        await setColor(target.sku, target.device, preset.color, provider);
+        await setBrightness(
+          target.sku,
+          target.device,
+          preset.brightness,
+          provider,
+        );
+        if (preset.colorTem) {
+          await setColorTemperature(
+            target.sku,
+            target.device,
+            preset.colorTem,
+            provider,
+          );
+        }
+      },
+      (d) => ({
+        ...d,
+        state: {
+          ...d.state,
+          power: true,
+          color: preset.color,
+          brightness: preset.brightness,
+          colorTem: preset.colorTem ?? d.state.colorTem,
+        },
+      }),
+    );
+  }
+
+  async function handleBrightness(device: DeviceView, value: number) {
     await applyToTargets(
-      selected,
+      device,
       async (target) => {
         const provider = target.provider ?? "govee";
         if (!target.state.power) {
@@ -369,324 +484,334 @@ export default function DashboardPage() {
     router.push("/");
   }
 
+  async function toggleFullscreen() {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      setError("Fullscreen is not available in this browser.");
+    }
+  }
+
   if (!hasSession) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-[var(--fg-muted)]">
-        Loading OpenLights…
+      <div className="home-shell flex min-h-dvh items-center justify-center text-white/70">
+        <HomeBackground
+          backgroundId={prefs.backgroundId}
+          customBackground={prefs.customBackground}
+        />
+        <p className="relative z-10">Opening your home…</p>
       </div>
     );
   }
 
-  const selectedHex = selected
-    ? rgbToHex(
-        selected.state.color.r,
-        selected.state.color.g,
-        selected.state.color.b,
-      )
-    : null;
-
-  const filterOptions: Array<{ id: Filter; label: string }> = [
-    { id: "all", label: "All" },
-    ...PROVIDERS.filter(
-      (p) => demo || linkedProviders.includes(p.id),
-    ).map((p) => ({ id: p.id as Filter, label: p.shortName })),
-    { id: "groups", label: "Groups" },
-  ];
-
-  const groupedSections = (
-    [
-      ["groups", "Groups"],
-      ["lights", "Lights"],
-    ] as const
-  )
-    .map(([section, label]) => ({
-      section,
-      label,
-      items: filtered.filter((d) => kindLabel(d) === section),
-    }))
-    .filter((s) => s.items.length > 0);
+  const timeLabel = now
+    ? now.toLocaleTimeString([], {
+        hour: "numeric",
+        minute: "2-digit",
+      })
+    : "—";
+  const dateLabel = now
+    ? now.toLocaleDateString([], {
+        weekday: "long",
+        month: "short",
+        day: "numeric",
+      })
+    : "";
 
   return (
-    <div className="min-h-screen bg-[var(--bg)]">
-      <div
-        className="pointer-events-none fixed inset-0 opacity-80 transition-all duration-500"
-        style={{
-          background:
-            selectedHex && selected?.state.power
-              ? `radial-gradient(ellipse 50% 35% at 85% 15%, ${selectedHex}28, transparent 60%), radial-gradient(ellipse 40% 25% at 8% 0%, rgba(255,255,255,0.06), transparent 55%)`
-              : "radial-gradient(ellipse 40% 25% at 8% 0%, rgba(255,255,255,0.06), transparent 55%)",
-        }}
+    <div className="home-shell">
+      <HomeBackground
+        backgroundId={prefs.backgroundId}
+        customBackground={prefs.customBackground}
       />
 
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-[1440px]">
-        <aside className="hidden w-56 shrink-0 flex-col border-r border-white/10 bg-black/30 px-4 py-5 backdrop-blur-md lg:flex">
-          <Link
-            href="/"
-            className="font-[family-name:var(--font-syne)] text-lg font-bold tracking-tight"
-          >
-            OpenLights
-          </Link>
-          <p className="mt-1 text-[11px] uppercase tracking-[0.16em] text-[var(--fg-dim)]">
-            Control room
-          </p>
-
-          <nav className="mt-8 space-y-1">
-            {(
-              [
-                ["overview", "Overview"],
-                ["schedules", "Schedules"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTab(id)}
-                className={`flex w-full items-center rounded-xl px-3 py-2.5 text-left text-sm transition ${
-                  tab === id
-                    ? "bg-white text-black"
-                    : "text-[var(--fg-muted)] hover:bg-white/[0.04] hover:text-white"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
-
-          <div className="mt-8 border-t border-white/10 pt-6">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--fg-dim)]">
-              Session
-            </div>
-            <div className="mt-3 space-y-2 text-sm text-[var(--fg-muted)]">
-              {demo ? (
-                <div>Sample data</div>
-              ) : linkedProviders.length > 0 ? (
-                linkedProviders.map((id) => (
-                  <div key={id}>
-                    {PROVIDERS.find((p) => p.id === id)?.name ?? id}
-                  </div>
-                ))
+      <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-7xl flex-col px-4 pb-36 pt-4 sm:px-6 sm:pb-40">
+        <header className="liquid-glass rounded-[26px] px-4 py-3 sm:px-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-sm text-white/70">
+                <span className="tabular-nums">{timeLabel}</span>
+                <span aria-hidden>·</span>
+                <span>{dateLabel}</span>
+              </div>
+              {editingName ? (
+                <form
+                  className="mt-1 flex items-center gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    patchHomePrefs({ homeName: homeNameDraft.trim() || "Home" });
+                    setEditingName(false);
+                  }}
+                >
+                  <input
+                    className="glass-field h-10 max-w-[220px]"
+                    value={homeNameDraft}
+                    onChange={(e) => setHomeNameDraft(e.target.value)}
+                    aria-label="Home name"
+                  />
+                  <button type="submit" className="glass-chip">
+                    Save
+                  </button>
+                </form>
               ) : (
-                <div>Connected</div>
+                <button
+                  type="button"
+                  className="mt-0.5 text-left"
+                  onClick={() => {
+                    setHomeNameDraft(prefs.homeName);
+                    setEditingName(true);
+                  }}
+                >
+                  <div className="text-2xl font-semibold tracking-tight">
+                    {prefs.homeName}
+                  </div>
+                  <div className="text-sm text-white/65">
+                    {now ? greetingForHour(now.getHours()) : "Welcome"}
+                    {loading
+                      ? " · Loading lights…"
+                      : ` · ${litCount} of ${physical.length} lights on`}
+                    {demo ? " · Sample home" : ""}
+                  </div>
+                </button>
               )}
             </div>
-            <Link
-              href="/connect?add=1"
-              className="mt-4 inline-block text-xs text-[var(--fg-dim)] underline-offset-4 hover:text-white hover:underline"
-            >
-              Add provider
-            </Link>
-          </div>
-
-          <div className="mt-auto space-y-2 pt-8">
-            <button
-              type="button"
-              onClick={() => void refresh()}
-              className="flex h-10 w-full items-center justify-center rounded-full border border-white/15 text-sm text-[var(--fg-muted)] transition hover:border-white/35 hover:text-white"
-            >
-              Refresh
-            </button>
-            <button
-              type="button"
-              onClick={signOut}
-              className="flex h-10 w-full items-center justify-center rounded-full border border-white/15 text-sm text-[var(--fg-muted)] transition hover:border-white/35 hover:text-white"
-            >
-              Disconnect
-            </button>
-          </div>
-        </aside>
-
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="border-b border-white/10 bg-black/40 px-4 py-4 backdrop-blur-md md:px-6">
-            <div className="flex items-center justify-between gap-4 lg:hidden">
-              <Link
-                href="/"
-                className="font-[family-name:var(--font-syne)] text-lg font-bold tracking-tight"
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className="glass-chip" onClick={() => void refresh()}>
+                Refresh
+              </button>
+              <button
+                type="button"
+                className="glass-chip"
+                onClick={() => setPickerOpen(true)}
               >
-                OpenLights
-              </Link>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void refresh()}
-                  className="h-9 rounded-full border border-white/15 px-3 text-sm text-[var(--fg-muted)]"
-                >
-                  Refresh
-                </button>
-                <button
-                  type="button"
-                  onClick={signOut}
-                  className="h-9 rounded-full border border-white/15 px-3 text-sm text-[var(--fg-muted)]"
-                >
-                  Exit
-                </button>
-              </div>
+                Wallpaper
+              </button>
+              <button type="button" className="glass-chip" onClick={() => void toggleFullscreen()}>
+                {fullscreen ? "Exit full screen" : "Full screen"}
+              </button>
             </div>
+          </div>
+        </header>
 
-            <div className="flex flex-wrap items-end justify-between gap-4 lg:pt-0">
-              <div className={tab === "overview" ? "lg:pt-1" : "pt-1"}>
-                <h1 className="font-[family-name:var(--font-syne)] text-2xl font-bold tracking-tight md:text-3xl">
-                  {tab === "overview" ? "Overview" : "Schedules"}
-                </h1>
-                <p className="mt-1 text-sm text-[var(--fg-muted)]">
-                  {loading
-                    ? "Loading devices…"
-                    : tab === "overview"
-                      ? `${lightCount} lights · ${litCount} on`
-                      : `${schedules.length} scheduled actions`}
-                </p>
-              </div>
-              {demo ? (
-                <span className="rounded-full border border-white/15 px-3 py-1 text-[11px] uppercase tracking-[0.14em] text-[var(--fg-dim)]">
-                  Sample data
-                </span>
-              ) : null}
-            </div>
+        {(error || status) && (
+          <div className="liquid-glass mt-3 rounded-2xl px-4 py-3 text-sm">
+            {error ? error : status}
+          </div>
+        )}
 
-            <div className="mt-4 flex gap-2 lg:hidden">
-              {(
-                [
-                  ["overview", "Overview"],
-                  ["schedules", "Schedules"],
-                ] as const
-              ).map(([id, label]) => (
+        {tab === "home" ? (
+          <>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="glass-chip"
+                data-active={roomFilter === "all"}
+                onClick={() => setRoomFilter("all")}
+              >
+                All rooms
+              </button>
+              {rooms.map((item) => (
                 <button
-                  key={id}
+                  key={item.room}
                   type="button"
-                  onClick={() => setTab(id)}
-                  className={`flex-1 rounded-full py-2 text-sm ${
-                    tab === id
-                      ? "bg-white text-black"
-                      : "border border-white/10 text-[var(--fg-muted)]"
-                  }`}
+                  className="glass-chip"
+                  data-active={roomFilter === item.room}
+                  onClick={() => setRoomFilter(item.room)}
                 >
-                  {label}
+                  {item.room}
                 </button>
               ))}
             </div>
-          </header>
 
-          <main className="flex-1 px-4 py-5 md:px-6 md:py-6">
-            {(error || status) && (
-              <div className="mb-5 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm">
-                {error ? (
-                  <span className="text-white/90">{error}</span>
-                ) : (
-                  <span className="text-[var(--fg-muted)]">{status}</span>
-                )}
-              </div>
-            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="glass-chip"
+                disabled={busy}
+                onClick={() => void setAllPower(true)}
+              >
+                All on
+              </button>
+              <button
+                type="button"
+                className="glass-chip"
+                disabled={busy}
+                onClick={() => void setAllPower(false)}
+              >
+                All off
+              </button>
+              {PRESETS.slice(0, 4).map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className="glass-chip"
+                  disabled={busy}
+                  onClick={() => void applyHomePreset(preset.id)}
+                >
+                  {preset.name}
+                </button>
+              ))}
+            </div>
 
-            {tab === "overview" ? (
-              <div className="grid gap-5 xl:grid-cols-[minmax(280px,0.92fr)_minmax(0,1.2fr)] xl:items-start">
-                <section className="overflow-hidden rounded-2xl border border-white/10 bg-[var(--bg-elevated)]">
-                  <div className="border-b border-white/10 px-4 py-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {filterOptions.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => setFilter(item.id)}
-                          className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                            filter === item.id
-                              ? "bg-white text-black"
-                              : "text-[var(--fg-muted)] hover:text-white"
-                          }`}
-                        >
-                          {item.label}
-                        </button>
-                      ))}
-                    </div>
-                    <label className="mt-3 block">
-                      <span className="sr-only">Search lights</span>
-                      <input
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Search lights…"
-                        className="h-10 w-full rounded-xl border border-white/10 bg-black/30 px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-white/30"
-                      />
-                    </label>
-                  </div>
-
-                  {loading ? (
-                    <div className="space-y-0 p-2">
-                      {Array.from({ length: 5 }).map((_, i) => (
-                        <div
-                          key={i}
-                          className="mx-2 my-2 h-14 animate-pulse rounded-xl bg-white/[0.04]"
-                        />
-                      ))}
-                    </div>
-                  ) : filtered.length === 0 ? (
-                    <div className="px-6 py-12 text-center text-sm text-[var(--fg-muted)]">
-                      No lights match this view.
-                    </div>
-                  ) : (
-                    <div className="max-h-[min(70vh,720px)] overflow-y-auto scroll-thin">
-                      {groupedSections.map(({ section, label, items }) => (
-                        <div key={section}>
-                          <div className="sticky top-0 z-[1] border-b border-white/[0.06] bg-[var(--bg-elevated)]/95 px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--fg-dim)] backdrop-blur-sm">
-                            {label}
-                            <span className="ml-2 tabular-nums text-white/35">
-                              {items.length}
-                            </span>
-                          </div>
-                          {items.map((device) => {
-                            const key = deviceKey(device);
-                            return (
-                              <DeviceCard
-                                key={key}
-                                device={device}
-                                selected={selectedKey === key}
-                                onSelect={() => setSelectedKey(key)}
-                                onTogglePower={() => void togglePower(device)}
-                                compact
-                              />
-                            );
-                          })}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </section>
-
-                <section className="min-w-0">
-                  <DeviceDetail
-                    device={selected}
-                    busy={busy}
-                    onPower={(on) => {
-                      if (!selected) return;
-                      void applyToTargets(
-                        selected,
-                        (target) =>
-                          setPower(
-                            target.sku,
-                            target.device,
-                            on,
-                            target.provider ?? "govee",
-                          ),
-                        (d) => ({
-                          ...d,
-                          state: { ...d.state, power: on },
-                        }),
-                      );
-                    }}
-                    onBrightness={(v) => void handleBrightness(v)}
-                    onColor={(c) => void handleColor(c)}
-                    onColorTem={(k) => void handleColorTem(k)}
-                    onPreset={(id) => void handlePreset(id)}
+            {loading ? (
+              <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="liquid-glass h-44 animate-pulse rounded-[24px]"
                   />
-                </section>
+                ))}
+              </div>
+            ) : visibleRooms.length === 0 ? (
+              <div className="liquid-glass mt-6 rounded-[24px] px-6 py-12 text-center text-white/70">
+                No lights in this view.{" "}
+                <Link href="/connect?add=1" className="underline">
+                  Add a provider
+                </Link>
               </div>
             ) : (
-              <SchedulesPanel
-                devices={devices}
-                schedules={schedules}
-                onChange={updateSchedules}
-              />
+              <div className="mt-6 space-y-7">
+                {visibleRooms.map((section) => {
+                  const onCount = section.devices.filter(
+                    (d) => isPhysicalLight(d) && d.state.power,
+                  ).length;
+                  const lightCount = section.devices.filter(isPhysicalLight).length;
+                  return (
+                    <section key={section.room}>
+                      <div className="mb-3 flex items-end justify-between gap-3">
+                        <div>
+                          <h2 className="text-lg font-semibold tracking-tight">
+                            {section.room}
+                          </h2>
+                          <p className="text-sm text-white/60">
+                            {onCount} of {lightCount} on
+                          </p>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
+                        {section.devices.map((device) => {
+                          const key = deviceKey(device);
+                          return (
+                            <LightTile
+                              key={key}
+                              device={device}
+                              selected={selectedKey === key}
+                              busy={busy}
+                              onSelect={() => setSelectedKey(key)}
+                              onTogglePower={() => void togglePower(device)}
+                              onBrightness={(value) => void handleBrightness(device, value)}
+                            />
+                          );
+                        })}
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
             )}
-          </main>
-        </div>
+          </>
+        ) : (
+          <div className="mt-5">
+            <SchedulesPanel
+              devices={devices}
+              schedules={schedules}
+              onChange={updateSchedules}
+            />
+          </div>
+        )}
       </div>
+
+      {selected || pickerOpen ? null : (
+      <nav className="home-dock liquid-glass">
+        {(
+          [
+            ["home", "Home"],
+            ["schedules", "Schedules"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            className="glass-chip flex-1"
+            data-active={tab === id}
+            onClick={() => {
+              setTab(id);
+              if (id !== "home") setSelectedKey(null);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+        <Link href="/connect?add=1" className="glass-chip flex-1">
+          Add
+        </Link>
+        <button type="button" className="glass-chip flex-1" onClick={signOut}>
+          Exit
+        </button>
+      </nav>
+      )}
+
+      {selected && tab === "home" ? (
+        <ControlPanel
+          device={selected}
+          busy={busy}
+          room={roomForDeviceInHome(selected, devices, prefs.rooms)}
+          onClose={() => setSelectedKey(null)}
+          onRoomChange={(room) =>
+            patchHomePrefs({
+              rooms: { ...prefs.rooms, [deviceKey(selected)]: room },
+            })
+          }
+          onPower={(on) => {
+            void applyToTargets(
+              selected,
+              (target) =>
+                setPower(
+                  target.sku,
+                  target.device,
+                  on,
+                  target.provider ?? "govee",
+                ),
+              (d) => ({
+                ...d,
+                state: { ...d.state, power: on },
+              }),
+            );
+          }}
+          onBrightness={(v) => void handleBrightness(selected, v)}
+          onColor={(c) => void handleColor(c)}
+          onColorTem={(k) => void handleColorTem(k)}
+          onPreset={(id) => void handlePreset(id)}
+        />
+      ) : null}
+
+      {pickerOpen ? (
+        <BackgroundPicker
+          backgroundId={prefs.backgroundId}
+          customBackground={prefs.customBackground}
+          onSelect={(id) => patchHomePrefs({ backgroundId: id })}
+          onCustom={(dataUrl) =>
+            patchHomePrefs({
+              backgroundId: CUSTOM_BACKGROUND_ID,
+              customBackground: dataUrl,
+            })
+          }
+          onClose={() => setPickerOpen(false)}
+        />
+      ) : null}
+
+      <p className="sr-only">
+        Linked providers:{" "}
+        {demo
+          ? "sample data"
+          : linkedProviders
+              .map((id) => PROVIDERS.find((p) => p.id === id)?.name ?? id)
+              .join(", ") || "none"}
+      </p>
     </div>
   );
 }

@@ -26,6 +26,11 @@ export function ColorWheel({
   const [hsv, setHsv] = useState(() => rgbToHsv(color.r, color.g, color.b));
 
   useEffect(() => {
+    if (dragging.current) return;
+    setHsv(rgbToHsv(color.r, color.g, color.b));
+  }, [color.r, color.g, color.b]);
+
+  useEffect(() => {
     const disc = document.createElement("canvas");
     disc.width = size;
     disc.height = size;
@@ -188,13 +193,13 @@ export function ColorWheel({
           aria-disabled={disabled}
         />
       </div>
-      <div className="flex flex-wrap items-center justify-center gap-3 text-sm text-[var(--fg-muted)]">
+      <div className="flex flex-wrap items-center justify-center gap-3 text-sm text-white/70">
         <span
           className="h-5 w-5 rounded-full border border-white/25"
           style={{ background: hex, boxShadow: `0 0 16px ${hex}66` }}
         />
         <span className="font-mono uppercase tracking-wide">{hex}</span>
-        <span className="text-[var(--fg-dim)]">
+        <span className="text-white/50">
           H {Math.round(hsv.h)} · S {Math.round(hsv.s * 100)}%
         </span>
       </div>

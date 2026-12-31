@@ -1,4 +1,5 @@
 import type { BleDeviceRecord } from "./ble/types";
+import { DEFAULT_HOME_PREFS, type HomePrefs } from "./home";
 import type { ProviderId } from "./providers/types";
 import type { Schedule } from "./types";
 
@@ -7,6 +8,7 @@ const LEGACY_API_KEY = "openlights.goveeApiKey";
 const BLE_DEVICES = "openlights.bleDevices";
 const DEMO = "openlights.demoMode";
 const SCHEDULES = "openlights.schedules";
+const HOME_PREFS = "openlights.homePrefs";
 export const STORAGE_EVENT = "openlights-storage";
 
 type KeyMap = Partial<Record<Exclude<ProviderId, "ble">, string>>;
@@ -155,4 +157,42 @@ export function getSchedules(): Schedule[] {
 export function saveSchedules(schedules: Schedule[]): void {
   localStorage.setItem(SCHEDULES, JSON.stringify(schedules));
   notifyStorage();
+}
+
+export function getHomePrefs(): HomePrefs {
+  if (typeof window === "undefined") return DEFAULT_HOME_PREFS;
+  try {
+    const raw = localStorage.getItem(HOME_PREFS);
+    if (!raw) return DEFAULT_HOME_PREFS;
+    const parsed = JSON.parse(raw) as Partial<HomePrefs>;
+    return {
+      backgroundId:
+        typeof parsed.backgroundId === "string"
+          ? parsed.backgroundId
+          : DEFAULT_HOME_PREFS.backgroundId,
+      customBackground:
+        typeof parsed.customBackground === "string"
+          ? parsed.customBackground
+          : null,
+      homeName:
+        typeof parsed.homeName === "string" && parsed.homeName.trim()
+          ? parsed.homeName.trim()
+          : DEFAULT_HOME_PREFS.homeName,
+      rooms:
+        parsed.rooms && typeof parsed.rooms === "object" ? parsed.rooms : {},
+    };
+  } catch {
+    return DEFAULT_HOME_PREFS;
+  }
+}
+
+export function saveHomePrefs(prefs: HomePrefs): void {
+  localStorage.setItem(HOME_PREFS, JSON.stringify(prefs));
+  notifyStorage();
+}
+
+export function patchHomePrefs(patch: Partial<HomePrefs>): HomePrefs {
+  const next = { ...getHomePrefs(), ...patch };
+  saveHomePrefs(next);
+  return next;
 }

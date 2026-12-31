@@ -1,15 +1,16 @@
 # OpenLights
 
-Professional black-and-white web dashboard for Govee and LIFX lights, with optional Bluetooth (BLE) control.
+A full-screen smart home panel for Govee and LIFX lights, with optional Bluetooth (BLE) control.
 
 ## Features
 
-- Landing page explaining cloud API and BLE flows
+- Liquid glass home panel over changeable room wallpapers
+- Lights grouped by room, shown as bulbs, strips, floor lamps, and bars
+- One-tap power, brightness, color, presets, and whole-home scenes
 - Govee / LIFX credentials stored in browser local storage
 - Web Bluetooth pairing for nearby Govee lights (Chrome, Edge, Opera; **Bluefy** on iOS)
-- Device discovery, power, color, brightness, and presets
 - Client-side schedules while the dashboard is open
-- Sample-data mode for exploring the UI without a key
+- Sample home for exploring the UI without a key
 
 ## Bluetooth / Bluefy
 
